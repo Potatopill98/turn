@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="18" fill="#1e292a"/>
+  <rect x="8" y="8" width="112" height="112" rx="12" fill="none" stroke="#ebc389" stroke-width="3"/>
+  <circle cx="64" cy="64" r="34" fill="#2b3438" stroke="#ebc389" stroke-width="4"/>
+  <circle cx="64" cy="64" r="26" fill="#f2e9d8"/>
+  <line x1="64" y1="64" x2="64" y2="45" stroke="#202a30" stroke-width="4" stroke-linecap="round"/>
+  <line x1="64" y1="64" x2="78" y2="71" stroke="#b8564a" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="4" fill="#202a30"/>
+</svg>

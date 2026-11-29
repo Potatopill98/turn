@@ -1,57 +1,41 @@
-# Turn / TurnSide
+# Turn／归乡
 
-《转向》的横版侧视线性重构版（v3 美术接入）。Godot **4.7.2**，960×540，入口 `main.tscn`。
+《Turn／归乡》——Godot **4.7.2** 俯视视角叙事解谜游戏，960×600。入口为标题页 `title/title.tscn`，主线依次为序章、第一幕（A01–A06）、第二幕「白昼与提灯人」（B01–B05）。
 
-## 这一版是什么
+## 特点
 
-- 七步线性主线：车站 → 镇口 → 老街西段 → 老宅门前/客厅 → 老街东段 → 游乐场 → 搬家路口 → 地下室/梦境 → 终章。
-- 正式 UI：HUD 纸带、对话框、名牌、头像框、选项行、toast、prompt、标题/结局底图、金色选中框、8 张物证图标。
-- 正式角色：NPC 的 idle/talk 帧、玩家沈砚 idle 帧、按方向镜像、脚下影子与高亮圈；7 张 512×512 头像。
-- 场景道具：PR-01～PR-43 按游戏坐标接入，秋千、散谱/夹谱、琴箱开合等状态变体齐全；缺资源时回退到程序化占位。
-- 场景远景：车站、镇口、老街西段、老街东段、游乐场、搬家路口、镇口灯火、老宅门前、客厅、地下室、副食店共 11 个场景使用 `P0_far` 正式远景；`dream` 仍为程序化占位。
-- 对话/物证/手记打开时叠加 18% 暗幕，保证明亮天空下文字与纸片可读。
+- **全程序化美术**：场景、角色、UI、手记卡片、物证查看器均由 GDScript 实时绘制，不依赖旧 `res://art/*.png`。
+- **完整可玩章节**：序章五段探索、第一幕四件材料与铁盒/吉他/报名表解谜、第二幕电路接线、镜面折光与昼夜双色板。
+- **真实输入验收**：测试通过真实键盘与鼠标事件走路、对话、交互、解谜和读档，不靠直接改状态跳过流程。
+- **程序化音效**：序章、第一幕、第二幕共三组 22050Hz 单声道 WAV，已随仓库提供。
+- **存档与章节入口**：标题页支持「继续上次」「新游戏」「直接进入第一幕/第二幕」，存档损坏有中文提示。
 
 ## 运行
 
-用 Godot 4.7.2 打开本目录，等待首次资源导入完成后运行 `main.tscn`。首次导入会生成 `.godot/`，该目录已被忽略。
+用 Godot 4.7.2 打开本目录，等待首次导入后运行 `title/title.tscn`。首次导入生成的 `.godot/` 已被忽略。
 
-命令行验证：
+## 验收
 
 ```powershell
-# 首次导入（生成 .godot 缓存）
-godot --headless --editor --quit --path .
-
-# 七步主线自动测试，期望 FLOW DONE checks=0
-godot --headless --path . res://tests/flow_linear.tscn
-
-# 960×540 实机截图测试，输出 9 张 PNG
-godot --path . --resolution 960x540 res://tests/art_sample.tscn
+$env:TURN_PROLOGUE_QA="1"
+godot --headless --fixed-fps 60 --path . res://tests/prologue_authoritative.tscn
+godot --headless --fixed-fps 60 --path . res://tests/verify_act1_exhaustive.tscn
+godot --headless --fixed-fps 60 --quit-after 10800 --path . res://tests/verify_act2_exhaustive.tscn
 ```
 
-## 美术资源说明
-
-仓库只收录运行时实际使用的 `art/scenes/<scene_id>/<scene_id>_P0_far.png`，以及角色、UI、道具、物证、字体等资源。P1/P2/P3 分层源图未纳入 Git，以免仓库体积失控；当前版本通过整体 tint 近似傍晚、入夜、临走色调。需要继续叠层时，请使用本地完整分层源包。
+当前结果：序章 `159 passed / 0 failed`，第一幕 `121 passed / 0 failed`，第二幕 `81 passed / 0 failed`。
 
 ## 目录
 
 ```text
-art/        UI、角色、道具、物证、场景 P0_far
-data/       剧情与手记数据
-fonts/      字体
-scripts/    横版场景、角色、UI、道具、世界状态逻辑
-tests/      主线流程与美术截图测试
-docs/       v3 验收文档与 9 张实机截图
-main.tscn   入口场景
+title/      标题页与章节入口
+prologue.gd 序章流程与探索
+world/      序章程序化场景、角色与美术
+act1/       第一幕数据、场景、解谜与查看器
+act2/       第二幕数据、场景、电路与镜面谜题
+ui/         主题、手记与通用界面
+audio/      程序化音效
+data/       剧情、手记与存档数据
+docs/       序章/第一幕/第二幕制作与验收记录
+tests/      真实输入验收套件
 ```
-
-## 截图
-
-| 标题 | 对话与纸面 UI |
-| --- | --- |
-| ![标题](docs/screenshots/00_title.png) | ![对话](docs/screenshots/01_dialog.png) |
-
-| 游乐场 | 客厅 |
-| --- | --- |
-| ![游乐场](docs/screenshots/03_playground.png) | ![客厅](docs/screenshots/04_living_room.png) |
-
-更多截图见 [`docs/screenshots`](docs/screenshots)，验收细节见 [`docs/TurnSide_v3_验收.md`](docs/TurnSide_v3_验收.md)。

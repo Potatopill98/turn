@@ -1,11 +1,14 @@
-# Godot
 .godot/
 build/
+scratch/
+export_credentials.cfg
+
 *.exe
 *.pck
 *.zip
+*.tmp
 
-# OS / editor
+tests/zz_*
+docs/*.docx
 .DS_Store
 Thumbs.db
-*.tmp
