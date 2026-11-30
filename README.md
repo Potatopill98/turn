@@ -1,15 +1,17 @@
 # Turn／归乡
 
-《Turn／归乡》——Godot **4.7.2** 俯视视角叙事解谜游戏，960×600。入口为标题页 `title/title.tscn`，主线依次为序章、第一幕（A01–A06）、第二幕「白昼与提灯人」（B01–B05）、第三幕「街尾修理店」（C01–C04）与尾声（E01–E03）。
+《Turn／归乡》——Godot **4.7.2** 俯视视角叙事解谜游戏，960×600。100% 程序化 2D 矢量与几何光影绘制，零外部位图依赖。
 
-## 特点
+主模式为**国庆七日自由探索老镇**（`res://town/hometown_life.tscn`，标题页「新游戏」进入）；同时保留序章回放与第一/二/三幕单幕入口，便于测试与回看。
 
-- **全程序化美术**：场景、角色、UI、手记卡片、物证查看器均由 GDScript 实时绘制，不依赖旧 `res://art/*.png`。
-- **完整可玩章节**：序章五段探索、第一幕四件材料与铁盒/吉他/报名表解谜、第二幕电路接线与镜面折光、第三幕修理店修复与磁带倒带、尾声老宅晨离与罐头厂。
-- **统一 UI 语言**：`ui/ui_chrome.gd` 提供双线对话框、按键徽章底栏、浮动交互提示、滑入通知与弹窗微动效。
-- **真实输入验收**：测试通过真实键盘与鼠标事件走路、对话、交互、解谜和读档，不靠直接改状态跳过流程。
-- **程序化音效**：序章、第一幕、第二幕、第三幕共四组 22050Hz 单声道 WAV，已随仓库提供。
-- **存档与章节入口**：标题页支持「继续上次」「新游戏」与第一/二/三幕快捷入口，存档损坏有中文提示。
+## 主要玩法
+
+- **无缝七日老镇**：镇口车站、老街、老宅客厅厨房、卧室、小卖部前店与内宅、镇东旧桥、旧游乐场、吴叔修理店等 8 处区域脚下连通，自由往返，不再剧情后瞬移。
+- **四时段与假期倒计时**：清晨 / 午后 / 傍晚 / 深夜，顶栏实时显示日期、天数、时段与距 10 月 7 日返程的天数；小游戏会自然推进时段，但有护栏不推入深夜、不覆盖当期剧情。
+- **五款日常小游戏**：河边打水漂、帮妈妈炒菜、替老周捆纸壳、帮陈叔理货、调老收音机、陪孩子转风车等；完成会松弛「转变」心境刻度，并影响次日独白与终章卡片。
+- **动态 NPC 日程**：妈妈、老陈、陈小满、老周、吴叔、街心孩子随日期、时段与主线进展在地图上移动，按 `M` 查看实时去向。
+- **日程手账与日记**：随时「歇一会儿」推进时段，或回卧室睡觉跨天；睡前写日记进入七日记忆。
+- **三幕主线嵌入**：序章、A01–A06、B01–B05、C01–C04 与尾声 E01–E03 都在老镇里自然衔接。
 
 ## 运行
 
@@ -17,28 +19,36 @@
 
 ## 验收
 
+9 套自动化测试，全部为真实键盘鼠标输入与端到端流程：
+
 ```powershell
 $env:TURN_PROLOGUE_QA="1"
+godot --headless --fixed-fps 60 --path . res://tests/verify_title_and_save.tscn
+godot --headless --fixed-fps 60 --path . res://tests/verify_prologue_step1.tscn
+godot --headless --fixed-fps 60 --path . res://tests/verify_prologue_opening.tscn
+godot --headless --fixed-fps 60 --path . res://tests/verify_prologue_world.tscn
 godot --headless --fixed-fps 60 --path . res://tests/prologue_authoritative.tscn
 godot --headless --fixed-fps 60 --path . res://tests/verify_act1_exhaustive.tscn
 godot --headless --fixed-fps 60 --quit-after 10800 --path . res://tests/verify_act2_exhaustive.tscn
 godot --headless --fixed-fps 60 --quit-after 14400 --path . res://tests/verify_act3_exhaustive.tscn
+godot --headless --fixed-fps 60 --quit-after 21600 --path . res://tests/verify_hometown_7days.tscn
 ```
 
-当前结果：序章 `159 passed / 0 failed`，第一幕 `121 passed / 0 failed`，第二幕 `81 passed / 0 failed`，第三幕与尾声 `70 passed / 0 failed`。
+当前结果：标题与存档 17/0、序章规范 119/0、开场 128/0、序章世界 135/0、序章权威 159/0、第一幕 121/0、第二幕 81/0、第三幕与尾声 70/0、七日老镇 104/0。
+
+详细设计与验收见 [`交付文档.md`](交付文档.md)。
 
 ## 目录
 
 ```text
+town/       国庆七日自由老镇：状态、日程、日常小游戏与场景
 title/      标题页与章节入口
 prologue.gd 序章流程与探索
 world/      序章程序化场景、角色与美术
-act1/       第一幕数据、场景、解谜与查看器
-act2/       第二幕数据、场景、电路与镜面谜题
-act3/       第三幕与尾声数据、场景、修复/倒带解谜
+act1/ act2/ act3/   三幕主线与尾声
 ui/         主题、统一 UI 装饰、手记与通用界面
 audio/      程序化音效
 data/       剧情、手记与存档数据
-docs/       序章/第一幕/第二幕制作与验收记录
-tests/      真实输入验收套件
+docs/       各章制作与验收记录
+tests/      九套真实输入验收套件
 ```

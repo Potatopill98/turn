@@ -50,8 +50,8 @@ func traverse(full_run: bool) -> bool:
 		get_tree().root.add_child(title)
 		get_tree().current_scene = title
 	await frames(4)
-	var start := find_button(title, "新游戏")
-	if not check(start != null, prefix + " / actual title offers New Game"):
+	var start := find_button(title, "序章回放")
+	if not check(start != null, prefix + " / actual title offers Prologue Replay"):
 		return false
 	await click(start.get_global_rect().get_center())
 	if not await reach_scene(PROLOGUE):

@@ -42,32 +42,42 @@ func _build() -> void:
 	add_child(_continue_btn)
 	_menu_buttons.append(_continue_btn)
 
-	var new_btn: Button = SKIN.make_button("新游戏", 15, 240.0, 36.0)
+	var new_btn: Button = SKIN.make_button("新游戏", 15, 240.0, 38.0)
 	new_btn.position = Vector2(360, 266)
 	new_btn.pressed.connect(_on_new_game)
 	add_child(new_btn)
 	_menu_buttons.append(new_btn)
 
-	var act1_btn: Button = SKIN.make_button("直接进入第一幕", 14, 240.0, 34.0)
-	act1_btn.position = Vector2(360, 308)
+	var sub_cap: Label = SKIN.make_label("—— 单幕快捷回放 ——", 11, Color(SKIN.GOLD_DIM, 0.82), 240.0, HORIZONTAL_ALIGNMENT_CENTER)
+	sub_cap.position = Vector2(360, 308)
+	add_child(sub_cap)
+
+	var pro_btn: Button = SKIN.make_button("序章回放", 12, 120.0, 32.0)
+	pro_btn.position = Vector2(356, 328)
+	pro_btn.pressed.connect(_on_start_prologue)
+	add_child(pro_btn)
+	_menu_buttons.append(pro_btn)
+
+	var act1_btn: Button = SKIN.make_button("直接进入第一幕", 12, 120.0, 32.0)
+	act1_btn.position = Vector2(484, 328)
 	act1_btn.pressed.connect(_on_start_act1)
 	add_child(act1_btn)
 	_menu_buttons.append(act1_btn)
 
-	var act2_btn: Button = SKIN.make_button("直接进入第二幕", 14, 240.0, 34.0)
-	act2_btn.position = Vector2(360, 348)
+	var act2_btn: Button = SKIN.make_button("直接进入第二幕", 12, 120.0, 32.0)
+	act2_btn.position = Vector2(356, 366)
 	act2_btn.pressed.connect(_on_start_act2)
 	add_child(act2_btn)
 	_menu_buttons.append(act2_btn)
 
-	var act3_btn: Button = SKIN.make_button("直接进入第三幕", 14, 240.0, 34.0)
-	act3_btn.position = Vector2(360, 388)
+	var act3_btn: Button = SKIN.make_button("直接进入第三幕", 12, 120.0, 32.0)
+	act3_btn.position = Vector2(484, 366)
 	act3_btn.pressed.connect(_on_start_act3)
 	add_child(act3_btn)
 	_menu_buttons.append(act3_btn)
 
 	var quit_btn: Button = SKIN.make_button("退出", 14, 240.0, 34.0)
-	quit_btn.position = Vector2(360, 428)
+	quit_btn.position = Vector2(360, 412)
 	quit_btn.pressed.connect(_on_quit)
 	add_child(quit_btn)
 	_menu_buttons.append(quit_btn)
@@ -76,7 +86,7 @@ func _build() -> void:
 	_status_label.position = Vector2(200, 488)
 	add_child(_status_label)
 
-	var ver_lbl: Label = SKIN.make_label("当前可玩内容：序章（归乡） → 第一幕 → 第二幕 → 第三幕（街尾修理店）与尾声", 12, Color(SKIN.PAPER_DIM, 0.72), 760.0, HORIZONTAL_ALIGNMENT_CENTER)
+	var ver_lbl: Label = SKIN.make_label("主模式：国庆七日自由探索老镇（含五款日常小游戏、三幕主线与三场人物梦境）", 12, Color(SKIN.PAPER_DIM, 0.72), 760.0, HORIZONTAL_ALIGNMENT_CENTER)
 	ver_lbl.position = Vector2(100, 558)
 	add_child(ver_lbl)
 
@@ -95,7 +105,7 @@ func _refresh() -> void:
 		_status_label.text = "存档损坏：可以点击「新游戏」重新开始。"
 		_status_label.add_theme_color_override("font_color", SKIN.RED)
 	else:
-		_status_label.text = "尚无本地进度 · 点击「新游戏」从序章开始"
+		_status_label.text = "尚无本地进度 · 点击「新游戏」开启国庆七日老镇自由探索"
 		_status_label.add_theme_color_override("font_color", SKIN.PAPER_DIM)
 
 
@@ -108,6 +118,12 @@ func _on_continue() -> void:
 
 
 func _on_new_game() -> void:
+	TurnState.reset()
+	TurnState.set_flag("procedural_mode", true)
+	get_tree().change_scene_to_file("res://town/hometown_life.tscn")
+
+
+func _on_start_prologue() -> void:
 	TurnState.reset()
 	get_tree().change_scene_to_file("res://prologue.tscn")
 
@@ -452,18 +468,26 @@ func _draw_menu_plaque() -> void:
 			continue
 		if btn.is_hovered() or btn.has_focus():
 			var cy: float = btn.position.y + btn.size.y * 0.5
-			draw_rect(
-				Rect2(333.0, btn.position.y + 2.0, 294.0, btn.size.y - 4.0),
-				Color(SKIN.GOLD, 0.05 + 0.03 * pulse)
-			)
-			var gem_r: float = 3.6 + 0.6 * pulse
-			var gem_col: Color = SKIN.GOLD.lerp(UiChrome.GOLD_BRIGHT, pulse)
-			var left_gem := Vector2(347.0 + drift, cy)
-			var right_gem := Vector2(613.0 - drift, cy)
-			draw_line(Vector2(335.0, cy), Vector2(left_gem.x - 5.5, cy), Color(SKIN.GOLD, 0.52 + 0.22 * pulse), 1.3)
-			draw_line(Vector2(right_gem.x + 5.5, cy), Vector2(625.0, cy), Color(SKIN.GOLD, 0.52 + 0.22 * pulse), 1.3)
-			UiChrome.draw_diamond(self, left_gem, gem_r, gem_col)
-			UiChrome.draw_diamond(self, right_gem, gem_r, gem_col)
+			if btn.size.x >= 200.0:
+				draw_rect(
+					Rect2(333.0, btn.position.y + 2.0, 294.0, btn.size.y - 4.0),
+					Color(SKIN.GOLD, 0.05 + 0.03 * pulse)
+				)
+				var gem_r: float = 3.6 + 0.6 * pulse
+				var gem_col: Color = SKIN.GOLD.lerp(UiChrome.GOLD_BRIGHT, pulse)
+				var left_gem := Vector2(347.0 + drift, cy)
+				var right_gem := Vector2(613.0 - drift, cy)
+				draw_line(Vector2(335.0, cy), Vector2(left_gem.x - 5.5, cy), Color(SKIN.GOLD, 0.52 + 0.22 * pulse), 1.3)
+				draw_line(Vector2(right_gem.x + 5.5, cy), Vector2(625.0, cy), Color(SKIN.GOLD, 0.52 + 0.22 * pulse), 1.3)
+				UiChrome.draw_diamond(self, left_gem, gem_r, gem_col)
+				UiChrome.draw_diamond(self, right_gem, gem_r, gem_col)
+			else:
+				draw_rect(
+					Rect2(btn.position.x - 3.0, btn.position.y - 2.0, btn.size.x + 6.0, btn.size.y + 4.0),
+					Color(SKIN.GOLD, 0.08 + 0.04 * pulse)
+				)
+				UiChrome.draw_diamond(self, Vector2(btn.position.x - 6.0, cy), 2.8, SKIN.GOLD)
+				UiChrome.draw_diamond(self, Vector2(btn.position.x + btn.size.x + 6.0, cy), 2.8, SKIN.GOLD)
 			break
 
 
