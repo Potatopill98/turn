@@ -85,7 +85,7 @@ func _test_audio_assets() -> void:
 func _test_journal_data() -> void:
 	print("[journal_data]")
 	_check(Data.person_entries().size() == 8, "人物条目保持 8 张")
-	_check(Data.item_entries().size() == 24, "物证条目为序章8+第一幕10+第二幕6 == 24 (当前 %d)" % Data.item_entries().size())
+	_check(Data.item_entries().size() == 30, "物证条目为序章8+第一幕10+第二幕6+第三幕及尾声6 == 30 (当前 %d)" % Data.item_entries().size())
 	var legacy_png_refs := 0
 	for p in Data.person_entries():
 		if str((p as Dictionary).get("portrait", "")).contains("res://art"):

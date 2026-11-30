@@ -12,6 +12,7 @@ signal solved
 signal closed
 
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 
 const COLS: int = 7
 const ROWS: int = 6
@@ -225,8 +226,7 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_anim_time += delta
-	if show_hint or active_color >= 0 or get_connected_count() > 0:
-		queue_redraw()
+	queue_redraw()
 
 
 func _cell_from_pos(pos: Vector2) -> Vector2i:
@@ -606,9 +606,12 @@ func _draw() -> void:
 	if font == null:
 		font = ThemeKit.font()
 
+	var outer_frame := Rect2(44.0, 22.0, 872.0, 556.0)
 	draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.02, 0.03, 0.05, 0.91))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 556.0), Color("#1d2429"))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 556.0), ThemeKit.GOLD if puzzle_solved else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_frame, Color("#1d2429"))
+	draw_rect(outer_frame, ThemeKit.GOLD if puzzle_solved else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_frame.grow(-5.0), Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, outer_frame, ThemeKit.GOLD, 12.0, 2.0)
 
 	# 顶部标题与反馈（x=70..750，彻底避开右上角关闭按钮 x=772..896）
 	draw_string(font, Vector2(70.0, 54.0), "老街总配电箱 · 四色街灯接线盒", HORIZONTAL_ALIGNMENT_LEFT, 680.0, 20, ThemeKit.GOLD)
@@ -689,14 +692,25 @@ func _draw_junction_box() -> void:
 			draw_circle(pt, 6.0, col)
 			draw_circle(pt, 2.2, col.lightened(0.4))
 
-		# 通电流动光点
+		# 通电回路双脉冲流光与彗尾
 		if is_on:
-			var seg_count: int = pts.size() - 1
-			var t_flow: float = fmod(_anim_time * 1.45 + float(color_idx) * 0.27, 1.0) * float(seg_count)
-			var seg_i: int = mini(seg_count - 1, int(floor(t_flow)))
-			var seg_f: float = t_flow - float(seg_i)
-			var pulse_pt: Vector2 = pts[seg_i].lerp(pts[seg_i + 1], seg_f)
-			draw_circle(pulse_pt, 4.8, Color(1.0, 0.98, 0.90, 0.92))
+			for pulse_idx: int in range(2):
+				var head_u: float = fposmod(_anim_time * 0.68 + float(color_idx) * 0.23 + float(pulse_idx) * 0.5, 1.0)
+				for tail_step: int in range(4, 0, -1):
+					var tail_u: float = head_u - float(tail_step) * 0.026
+					if tail_u >= 0.0:
+						var tail_pt: Vector2 = _sample_polyline_at(pts, tail_u)
+						var tail_ratio: float = 1.0 - float(tail_step) / 5.0
+						draw_circle(tail_pt, 2.4 + tail_ratio * 2.2, Color(col.lightened(0.38), 0.14 + tail_ratio * 0.30))
+				var pulse_pt: Vector2 = _sample_polyline_at(pts, head_u)
+				draw_circle(pulse_pt, 10.5, Color(col, 0.28))
+				draw_circle(pulse_pt, 6.4, Color(col.lightened(0.45), 0.62))
+				draw_circle(pulse_pt, 3.6, Color(1.0, 0.98, 0.90, 0.96))
+		elif active_color == color_idx:
+			var scout_u: float = fposmod(_anim_time * 0.85, 1.0)
+			var scout_pt: Vector2 = _sample_polyline_at(pts, scout_u)
+			draw_circle(scout_pt, 6.2, Color(col, 0.24))
+			draw_circle(scout_pt, 3.0, Color(1.0, 0.97, 0.86, 0.78))
 
 	# 绘制深色绝缘阻挡柱（4 个障碍格）
 	for obs: Vector2i in OBSTACLES:
@@ -726,6 +740,28 @@ func _draw_junction_box() -> void:
 			draw_string(font, tc + Vector2(-12.0, 5.5), LAMP_TAGS[color_idx], HORIZONTAL_ALIGNMENT_CENTER, 24.0, 14, Color("#141a1e"))
 
 
+func _sample_polyline_at(pts: PackedVector2Array, u: float) -> Vector2:
+	var n: int = pts.size()
+	if n == 0:
+		return Vector2.ZERO
+	if n == 1:
+		return pts[0]
+	var total_len: float = 0.0
+	for i: int in range(n - 1):
+		total_len += pts[i].distance_to(pts[i + 1])
+	if total_len <= 0.001:
+		return pts[0]
+	var target_d: float = clampf(u, 0.0, 1.0) * total_len
+	var accum: float = 0.0
+	for i: int in range(n - 1):
+		var seg_d: float = pts[i].distance_to(pts[i + 1])
+		if accum + seg_d >= target_d or i == n - 2:
+			var local_t: float = clampf((target_d - accum) / maxf(0.001, seg_d), 0.0, 1.0)
+			return pts[i].lerp(pts[i + 1], local_t)
+		accum += seg_d
+	return pts[n - 1]
+
+
 func _draw_dotted_segment(a: Vector2, b: Vector2, col: Color, dot_r: float) -> void:
 	for step: int in range(1, 5):
 		var t: float = float(step) / 5.0
@@ -735,6 +771,7 @@ func _draw_dotted_segment(a: Vector2, b: Vector2, col: Color, dot_r: float) -> v
 func _draw_streetlamp_strip() -> void:
 	draw_rect(STRIP_RECT, Color("#161d22"))
 	draw_rect(STRIP_RECT, ThemeKit.GOLD_DIM, false, 1.5)
+	UiChrome.draw_corner_flourishes(self, STRIP_RECT, Color(ThemeKit.GOLD, 0.65), 8.0, 1.4)
 
 	var done_count: int = get_connected_count()
 	draw_string(font, Vector2(STRIP_RECT.position.x + 14.0, STRIP_RECT.position.y + 28.0), "街灯实时通电状态（%d / 4）" % done_count, HORIZONTAL_ALIGNMENT_LEFT, 246.0, 15, ThemeKit.GOLD)

@@ -3,6 +3,7 @@ extends Control
 signal finished
 
 const ThemeKit := preload("res://ui/theme.gd")
+const UiChrome := preload("res://ui/ui_chrome.gd")
 
 const PAGE_SOUND := preload("res://audio/prologue/page.wav")
 const PEN_SIGN_SOUND := preload("res://audio/prologue/pen_sign.wav")
@@ -334,14 +335,16 @@ func _draw_character(
 	hair: Color,
 	opts: Dictionary = {}
 ) -> void:
-	var skin := Color(opts.get("skin", Color("#d3b597")))
-	var alpha := float(opts.get("alpha", 1.0))
-	var shoulder_w := height * float(opts.get("width_ratio", 0.36))
-	var torso_h := height * 0.56
-	var head_r := height * 0.12
-	var head_center := foot - Vector2(0.0, height * 0.74)
-	var neck_top := head_center + Vector2(0.0, head_r * 0.65)
-	var torso_top := foot.y - torso_h
+	var skin: Color = Color(opts.get("skin", Color("#d3b597")))
+	var alpha: float = float(opts.get("alpha", 1.0))
+	var shoulder_w: float = height * float(opts.get("width_ratio", 0.36))
+	var torso_h: float = height * 0.56
+	var head_r: float = height * 0.12
+	var torso_bob: float = float(opts.get("torso_bob", 0.0))
+	var head_bob: float = float(opts.get("head_bob", 0.0))
+	var head_center: Vector2 = foot - Vector2(0.0, height * 0.74) + Vector2(0.0, head_bob)
+	var neck_top: Vector2 = head_center + Vector2(0.0, head_r * 0.65)
+	var torso_top: float = foot.y - torso_h + torso_bob
 
 	if bool(opts.get("shadow", false)):
 		draw_set_transform(foot, 0.0, Vector2(1.0, 0.30))
@@ -469,22 +472,37 @@ func _draw() -> void:
 		6: _draw_rental_pack_leave()
 		7: _draw_bus()
 
+	# Stage decorative frame & corner flourishes
+	draw_rect(STAGE, Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, STAGE, Color(ThemeKit.GOLD, 0.78), 11.0, 1.7)
+
 	# Top bar
 	draw_rect(Rect2(0.0, 0.0, 960.0, 52.0), Color(0.04, 0.06, 0.07, 0.88))
 	draw_line(Vector2(0.0, 52.0), Vector2(960.0, 52.0), Color("#74614b", 0.55), 1.0)
 	_caption(Vector2(35.0, 34.0), "序章  /  " + str(BEATS[beat_index][0]), 18)
 
-	# Beat progress pips on header
+	# Beat progress pips on header (active beat glows as a gold diamond)
 	for i in BEATS.size():
-		var px := 720.0 + float(i) * 10.0
-		var active := i == beat_index
-		var past := i < beat_index
-		var pip_col := ThemeKit.GOLD if active else (Color(ThemeKit.GOLD_DIM, 0.7) if past else Color("#3c484f"))
-		draw_circle(Vector2(px, 27.0), 3.0 if active else 2.2, pip_col)
+		var px: float = 720.0 + float(i) * 10.0
+		var pt := Vector2(px, 27.0)
+		var active: bool = i == beat_index
+		var past: bool = i < beat_index
+		if active:
+			var pulse: float = 0.5 + 0.5 * sin(elapsed * 4.2)
+			draw_circle(pt, 6.4 + pulse * 1.5, Color(ThemeKit.GOLD, 0.24 + 0.12 * pulse))
+			UiChrome.draw_diamond(self, pt, 4.1 + pulse * 0.45, ThemeKit.GOLD.lerp(Color("#f7dca8"), pulse))
+		elif past:
+			UiChrome.draw_diamond(self, pt, 2.5, Color(ThemeKit.GOLD_DIM, 0.76))
+		else:
+			draw_circle(pt, 2.0, Color("#3c484f"))
 
-	# Bottom dialogue box
+	# Bottom narrative plaque & corner flourishes
 	draw_rect(Rect2(0.0, 440.0, 960.0, 160.0), Color("#141d23"))
-	draw_line(Vector2(42.0, 441.0), Vector2(915.0, 441.0), Color("#74614b"), 1.0)
+	var lower_plaque := Rect2(24.0, 444.0, 912.0, 144.0)
+	draw_rect(lower_plaque, Color(0.06, 0.09, 0.11, 0.68))
+	draw_rect(lower_plaque, Color("#74614b", 0.45), false, 1.0)
+	draw_line(Vector2(42.0, 476.0), Vector2(710.0, 476.0), Color("#74614b", 0.28), 1.0)
+	UiChrome.draw_corner_flourishes(self, lower_plaque, Color(ThemeKit.GOLD, 0.80), 10.0, 1.7)
 
 
 func _draw_office_sign() -> void:
@@ -578,6 +596,14 @@ func _draw_office_sign() -> void:
 			var stamp_t := clampf((sign_elapsed - 0.48) / 0.14, 0.0, 1.0)
 			var stamp_scale := lerpf(1.42, 1.0, stamp_t)
 			var stamp_center := Vector2(588.0, 385.0)
+			var ring_t: float = clampf((sign_elapsed - 0.48) / 0.26, 0.0, 1.0)
+			if ring_t < 1.0:
+				var ring_ease: float = UiChrome.ease_out_cubic(ring_t)
+				var ring_r: float = lerpf(18.0, 56.0, ring_ease)
+				var ring_a: float = (1.0 - ring_t) * 0.78
+				var ring_col: Color = Color("#c84d40").lerp(ThemeKit.GOLD, ring_t * 0.6)
+				draw_arc(stamp_center, ring_r, 0.0, TAU, 32, Color(ring_col, ring_a), 2.2)
+				draw_arc(stamp_center, ring_r * 0.74, 0.0, TAU, 24, Color(ThemeKit.GOLD, ring_a * 0.52), 1.3)
 			var stamp_rect := Rect2(stamp_center - Vector2(30.0, 13.0) * stamp_scale, Vector2(60.0, 26.0) * stamp_scale)
 			draw_rect(stamp_rect, Color(0.72, 0.24, 0.20, 0.16 * stamp_t))
 			draw_rect(stamp_rect, Color("#b84035", 0.92 * stamp_t), false, 2.0)
@@ -667,12 +693,26 @@ func _draw_office_bullpen() -> void:
 		[Vector2(776.0, 364.0), 124.0, Color("#56616a"), Color("#2a2626"), 0.7, 3],
 		[Vector2(856.0, 376.0), 130.0, Color("#61564a"), Color("#232123"), 1.9, 1],
 	]
-	for c in colleagues:
-		_draw_character(c[0], c[1], c[2], c[3], {
+	for item in colleagues:
+		var c: Array = item as Array
+		var c_pos: Vector2 = c[0] as Vector2
+		var c_h: float = float(c[1])
+		var c_coat: Color = c[2] as Color
+		var c_hair: Color = c[3] as Color
+		var c_phase: float = float(c[4])
+		var c_style: int = int(c[5])
+		var sway_wave: float = sin(elapsed * 5.8 + c_phase)
+		var shoulder_bob: float = absf(sway_wave) * 2.2
+		var head_nod: float = sin(elapsed * 5.8 + c_phase + 0.55) * 1.8
+		var tilt_dir: float = 1.4 if c_pos.x < 500.0 else -1.4
+		_draw_character(c_pos, c_h, c_coat, c_hair, {
 			"clapping": true,
-			"clap_phase": c[4],
-			"hair_style": c[5],
+			"clap_phase": c_phase,
+			"hair_style": c_style,
 			"shadow": true,
+			"torso_bob": -shoulder_bob,
+			"head_bob": -shoulder_bob * 0.85 + head_nod,
+			"head_tilt": tilt_dir + sway_wave * 0.9,
 		})
 
 	# Gaze focus: dims outer distractions while glowing softly on "我的工位"
@@ -684,6 +724,18 @@ func _draw_office_bullpen() -> void:
 	# Subtle gaze spotlight circle sweeping onto desk
 	var spot_center := Vector2(360.0, 270.0).lerp(desk_box.get_center(), gaze_t)
 	draw_circle(spot_center, 118.0, Color(ThemeKit.GOLD, 0.07 * gaze_t))
+
+	# Gentle floating warm celebration motes
+	for m_idx in 14:
+		var mt: float = fposmod(elapsed * (0.18 + float(m_idx % 3) * 0.05) + float(m_idx) * 0.13, 1.0)
+		var base_x: float = 175.0 + float((m_idx * 59) % 700)
+		var mx: float = base_x + sin(elapsed * 1.9 + float(m_idx) * 1.1) * 10.0
+		var my: float = lerpf(330.0, 128.0, mt)
+		var ma: float = sin(mt * PI) * 0.48
+		var mr: float = 1.6 + float(m_idx % 3) * 0.65
+		var m_col: Color = ThemeKit.GOLD if m_idx % 2 == 0 else Color("#f7dca8")
+		draw_circle(Vector2(mx, my), mr + 2.2, Color(m_col, ma * 0.26))
+		draw_circle(Vector2(mx, my), mr, Color(m_col, ma))
 
 	# Protagonist back-view looking toward "我的工位" while turning work badge over to the front
 	var hand_pt := Vector2(214.0, 338.0)
@@ -781,6 +833,21 @@ func _draw_subway() -> void:
 	draw_line(Vector2(510.0, 122.0), Vector2(685.0, 294.0), Color(0.75, 0.88, 0.92, 0.12), 4.0)
 	draw_rect(win, Color("#4b5c63"), false, 4.0)
 
+	# Tiny rail micro-vibration shimmer along window edge
+	var vib_y: float = sin(elapsed * 46.0) * 0.8
+	var vib_x: float = cos(elapsed * 37.0) * 0.9
+	var shimmer_a: float = 0.22 + 0.14 * absf(sin(elapsed * 29.0))
+	draw_line(Vector2(win.position.x + 6.0, win.end.y - 3.0 + vib_y), Vector2(win.end.x - 6.0, win.end.y - 3.0 + vib_y), Color(0.78, 0.90, 0.95, shimmer_a * 0.75), 1.2)
+	draw_line(Vector2(win.position.x + 6.0, win.position.y + 3.0 - vib_y * 0.7), Vector2(win.end.x - 6.0, win.position.y + 3.0 - vib_y * 0.7), Color(0.74, 0.86, 0.92, shimmer_a * 0.55), 1.0)
+	for sh_i in 6:
+		var sx: float = win.position.x + 44.0 + float(sh_i) * 126.0 + vib_x * (1.0 if sh_i % 2 == 0 else -1.0)
+		var tick_a: float = shimmer_a * (0.55 + 0.45 * sin(elapsed * 34.0 + float(sh_i) * 1.7))
+		draw_line(Vector2(sx, win.end.y - 4.0 + vib_y), Vector2(sx + 22.0, win.end.y - 4.0 + vib_y), Color(0.86, 0.95, 1.0, tick_a), 1.5)
+	for edge_y: float in [148.0, 206.0, 262.0]:
+		var ey: float = edge_y + vib_y * 0.8
+		draw_line(Vector2(win.position.x + 3.0, ey), Vector2(win.position.x + 3.0, ey + 14.0), Color(0.78, 0.90, 0.96, shimmer_a * 0.65), 1.2)
+		draw_line(Vector2(win.end.x - 3.0, ey + 6.0), Vector2(win.end.x - 3.0, ey + 20.0), Color(0.78, 0.90, 0.96, shimmer_a * 0.65), 1.2)
+
 	# Overhead handrail + swinging triangular straps
 	draw_line(Vector2(16.0, 114.0), Vector2(944.0, 114.0), Color("#909ea0"), 4.0)
 	for h_idx in 8:
@@ -817,19 +884,19 @@ func _draw_subway() -> void:
 		_draw_character(Vector2(px, 442.0), h, coat_col, hair_col, char_opts)
 		if not is_protagonist and (i in [1, 5, 7, 9]):
 			var phone_y := 442.0 - h * 0.44
-			var face_y := 442.0 - h * 0.80
+			var face_y := 442.0 - h * 0.70
 			var pulse := 0.88 + 0.12 * sin(float(Time.get_ticks_msec()) * 0.004 + float(i) * 1.3)
-			# 手机冷蓝屏幕上照，把 commuters 下半张脸映成同一种青白色
+			# 手机冷蓝屏幕上照，把低头族下半张脸映成同一种青蓝色
 			var beam := PackedVector2Array([
 				Vector2(px - 3.0, phone_y - 5.0),
 				Vector2(px + 5.0, phone_y - 5.0),
-				Vector2(px + 13.0, face_y - 6.0),
-				Vector2(px - 10.0, face_y - 6.0),
+				Vector2(px + 12.0, face_y - 4.0),
+				Vector2(px - 10.0, face_y - 4.0),
 			])
-			draw_colored_polygon(beam, Color(0.70, 0.90, 1.0, 0.11 * pulse))
-			draw_circle(Vector2(px + 1.0, face_y + 1.0), 10.5, Color(0.74, 0.92, 1.0, 0.24 * pulse))
-			draw_circle(Vector2(px + 1.5, face_y + 3.0), 6.2, Color(0.84, 0.96, 1.0, 0.30 * pulse))
-			draw_circle(Vector2(px + 2.0, phone_y - 4.0), 16.0, Color(0.84, 0.95, 1.0, 0.16 * pulse))
+			draw_colored_polygon(beam, Color(0.56, 0.84, 1.0, 0.13 * pulse))
+			draw_circle(Vector2(px + 1.0, face_y), 11.5, Color(0.54, 0.82, 0.98, 0.25 * pulse))
+			draw_circle(Vector2(px + 1.0, face_y + 2.5), 7.5, Color(0.68, 0.90, 1.0, 0.22 * pulse))
+			draw_circle(Vector2(px + 2.0, phone_y - 4.0), 16.0, Color(0.76, 0.92, 1.0, 0.16 * pulse))
 			draw_rect(Rect2(px - 4.0, phone_y - 6.0, 10.0, 14.0), Color("#1e282e"))
 			draw_rect(Rect2(px - 2.5, phone_y - 4.5, 7.0, 11.0), Color(0.92, 0.98, 1.0, 0.95))
 
@@ -908,6 +975,16 @@ func _draw_rental_day() -> void:
 	draw_line(Vector2(480.0, 52.0), Vector2(480.0, 94.0), Color("#22272a"), 2.0)
 	draw_colored_polygon(PackedVector2Array([Vector2(464.0, 102.0), Vector2(496.0, 102.0), Vector2(488.0, 90.0), Vector2(472.0, 90.0)]), Color("#c7c1b3") if lit else Color("#2d3236"))
 	if lit:
+		var burst_t: float = clampf((elapsed - 0.25) / 0.32, 0.0, 1.0)
+		if burst_t < 1.0:
+			var burst_ease: float = UiChrome.ease_out_cubic(burst_t)
+			var burst_a: float = (1.0 - burst_t) * 0.42
+			draw_circle(Vector2(480.0, 104.0), lerpf(12.0, 72.0, burst_ease), Color(1.0, 0.94, 0.72, burst_a))
+			draw_arc(Vector2(480.0, 104.0), lerpf(16.0, 62.0, burst_ease), 0.0, TAU, 28, Color("#fff5d4", burst_a * 0.85), 1.6)
+			for ray_i in 6:
+				var r_ang: float = float(ray_i) * TAU / 6.0 + 0.25
+				var r_dir: Vector2 = Vector2.from_angle(r_ang)
+				draw_line(Vector2(480.0, 104.0) + r_dir * 12.0, Vector2(480.0, 104.0) + r_dir * (18.0 + 22.0 * burst_ease), Color("#fff5d4", burst_a), 1.4, true)
 		draw_circle(Vector2(480.0, 104.0), 7.0, Color("#fff5d4", flicker))
 		draw_circle(Vector2(480.0, 104.0), 34.0, Color(1.0, 0.92, 0.68, 0.16 * flicker))
 		draw_colored_polygon(PackedVector2Array([
@@ -916,6 +993,17 @@ func _draw_rental_day() -> void:
 			Vector2(760.0, 440.0),
 			Vector2(200.0, 440.0),
 		]), Color(0.98, 0.91, 0.72, 0.11 * flicker))
+		# Faint drifting dust motes inside ceiling light cone
+		for dm_idx in 12:
+			var dt: float = fposmod(elapsed * (0.06 + float(dm_idx % 4) * 0.015) + float(dm_idx) * 0.19, 1.0)
+			var cone_f: float = lerpf(0.14, 0.92, dt)
+			var left_x: float = lerpf(462.0, 200.0, cone_f)
+			var right_x: float = lerpf(498.0, 760.0, cone_f)
+			var h_frac: float = clampf(0.16 + 0.68 * fposmod(float(dm_idx) * 0.37, 1.0), 0.14, 0.86)
+			var mx: float = lerpf(left_x, right_x, h_frac) + sin(elapsed * 0.95 + float(dm_idx) * 1.4) * 8.0
+			var my: float = lerpf(104.0, 440.0, cone_f) + cos(elapsed * 0.75 + float(dm_idx)) * 4.0
+			var ma: float = sin(dt * PI) * 0.34 * flicker
+			draw_circle(Vector2(mx, my), 1.3 + float(dm_idx % 2) * 0.5, Color("#fff2cc", ma))
 	else:
 		# Subtle dark overlay before switch click at 0.25s
 		draw_rect(VIEW, Color(0.02, 0.03, 0.05, 0.42))
@@ -972,9 +1060,41 @@ func _draw_rental_night() -> void:
 
 	# Phone held near chest/pillow glowing blue
 	var phone_rect := Rect2(264.0, 296.0, 24.0, 40.0)
-	draw_circle(phone_rect.get_center(), 46.0, Color(0.38, 0.68, 0.82, 0.20 * phone_glow))
+	var phone_center: Vector2 = phone_rect.get_center()
+	draw_circle(phone_center, 46.0, Color(0.38, 0.68, 0.82, 0.20 * phone_glow))
+	# Expanding cool blue-white notification glow ripples synced to 0.35s, 1.05s, 1.75s
+	for ping_t: float in [0.35, 1.05, 1.75]:
+		if elapsed >= ping_t:
+			var rt: float = clampf((elapsed - ping_t) / 0.72, 0.0, 1.0)
+			if rt < 1.0:
+				var r_ease: float = UiChrome.ease_out_cubic(rt)
+				var ripple_r: float = lerpf(14.0, 64.0, r_ease)
+				var ripple_a: float = (1.0 - rt) * 0.72 * maxf(0.25, msg_fade)
+				draw_arc(phone_center, ripple_r, 0.0, TAU, 32, Color(0.66, 0.88, 1.0, ripple_a), 2.0)
+				draw_arc(phone_center, ripple_r * 0.68, 0.0, TAU, 24, Color(0.86, 0.96, 1.0, ripple_a * 0.55), 1.2)
 	draw_rect(phone_rect, Color("#1c252b"))
 	draw_rect(Rect2(267.0, 300.0, 18.0, 32.0), Color(0.56, 0.80, 0.88, 0.85 * maxf(0.18, msg_fade)))
+	# Subtle glowing unread count badge (1 / 2 / 3) above the phone
+	var unread_count: int = 0
+	if elapsed >= 0.35:
+		unread_count += 1
+	if elapsed >= 1.05:
+		unread_count += 1
+	if elapsed >= 1.75:
+		unread_count += 1
+	if unread_count > 0:
+		var last_ping_t: float = 0.35 if unread_count == 1 else (1.05 if unread_count == 2 else 1.75)
+		var pop_k: float = clampf((elapsed - last_ping_t) / 0.18, 0.0, 1.0)
+		var badge_scale: float = lerpf(1.32, 1.0, UiChrome.ease_out_cubic(pop_k))
+		var badge_a: float = clampf((elapsed - 0.35) / 0.12, 0.0, 1.0) * maxf(0.32, msg_fade)
+		var badge_pos: Vector2 = Vector2(phone_center.x, phone_rect.position.y - 12.0)
+		var badge_r: float = 8.5 * badge_scale
+		draw_circle(badge_pos, badge_r + 5.0, Color(0.45, 0.80, 0.96, 0.24 * badge_a))
+		draw_circle(badge_pos, badge_r, Color(0.22, 0.56, 0.74, 0.94 * badge_a))
+		draw_arc(badge_pos, badge_r, 0.0, TAU, 20, Color(0.76, 0.94, 1.0, 0.88 * badge_a), 1.3)
+		var count_txt: String = str(unread_count)
+		var c_sz: Vector2 = ThemeKit.font().get_string_size(count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+		draw_string(ThemeKit.font(), badge_pos + Vector2(-c_sz.x * 0.5, 4.0), count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.96, 0.99, 1.0, badge_a))
 
 	# Smoothly rising gaze focus bracket settling onto the ceiling crack
 	var focus_rect := Rect2(
@@ -1009,6 +1129,30 @@ func _draw_rental_night() -> void:
 			draw_circle(card.position + Vector2(20.0, 25.0), 6.0, Color("#56a3b8", card_alpha))
 			draw_string(ThemeKit.font(), card.position + Vector2(36.0, 30.0), str(item[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(ThemeKit.PAPER, card_alpha))
 
+	# 高窗狭缝外的远处塔吊轮廓与红点警示灯 + 楼下零星车灯扫过 + 右墙隔壁隐约争吵声波
+	var nt := float(Time.get_ticks_msec()) * 0.001
+	var slit := Rect2(54.0, 114.0, 64.0, 56.0)
+	draw_rect(slit, Color("#0a1218"))
+	draw_rect(slit, Color("#2f3e46"), false, 1.5)
+	draw_line(Vector2(76.0, 170.0), Vector2(76.0, 128.0), Color("#2a373f"), 2.0)
+	draw_line(Vector2(66.0, 132.0), Vector2(108.0, 126.0), Color("#2a373f"), 1.6)
+	var beacon_a := 0.25 + 0.70 * maxf(0.0, sin(nt * 2.2))
+	draw_circle(Vector2(108.0, 126.0), 2.3, Color(0.95, 0.36, 0.30, beacon_a))
+	var horn_sweep := fmod(nt * 0.35, 1.0)
+	if horn_sweep < 0.45:
+		var sx := lerpf(40.0, 440.0, horn_sweep / 0.45)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(sx, 390.0),
+			Vector2(sx + 76.0, 390.0),
+			Vector2(sx + 28.0, 290.0),
+			Vector2(sx - 12.0, 290.0),
+		]), Color(0.95, 0.84, 0.56, 0.045))
+	var wall_pulse := 0.5 + 0.5 * sin(nt * 5.2)
+	for wi in 3:
+		var wr := 12.0 + float(wi) * 14.0 + wall_pulse * 5.0
+		var wa := maxf(0.03, (0.20 - float(wi) * 0.05) * (0.55 + 0.45 * wall_pulse))
+		draw_arc(Vector2(944.0, 206.0), wr, PI * 0.65, PI * 1.35, 16, Color(0.76, 0.44, 0.40, wa), 1.4)
+
 	_tag(Vector2(188.0, 86.0), "天花板裂纹", ThemeKit.GOLD, 0.5, 12, Vector2(288.0, 102.0))
 	if gaze_t > 0.25:
 		_tag(Vector2(402.0, 218.0), "视线停留在裂纹上", ThemeKit.GOLD, 0.5, 11, null, gaze_t)
@@ -1025,6 +1169,31 @@ func _draw_rental_morning() -> void:
 	var win := Rect2(262.0, 112.0, 124.0, 108.0)
 	draw_rect(win, Color("#8aa3a8"))
 	draw_rect(Rect2(262.0, 112.0, 56.0, 108.0), Color("#e6c48c", 0.52))
+	# Gently swaying translucent sheer curtain edge at right half of window
+	var curtain_sway: float = sin(elapsed * 1.8) * 6.5
+	var curtain_mid: float = sin(elapsed * 1.8 - 0.55) * 4.0
+	var curtain_poly := PackedVector2Array([
+		Vector2(win.position.x + win.size.x * 0.54, win.position.y + 2.0),
+		Vector2(win.end.x - 2.0, win.position.y + 2.0),
+		Vector2(win.end.x - 2.0, win.end.y - 2.0),
+		Vector2(win.position.x + win.size.x * 0.48 + curtain_sway, win.end.y - 2.0),
+		Vector2(win.position.x + win.size.x * 0.51 + curtain_mid, win.position.y + win.size.y * 0.5),
+	])
+	draw_colored_polygon(curtain_poly, Color(0.96, 0.93, 0.86, 0.42))
+	draw_line(
+		Vector2(win.position.x + win.size.x * 0.54, win.position.y + 2.0),
+		Vector2(win.position.x + win.size.x * 0.48 + curtain_sway, win.end.y - 2.0),
+		Color(1.0, 0.95, 0.82, 0.62),
+		1.6,
+		true
+	)
+	draw_line(
+		Vector2(win.position.x + win.size.x * 0.76, win.position.y + 2.0),
+		Vector2(win.position.x + win.size.x * 0.72 + curtain_sway * 0.55, win.end.y - 2.0),
+		Color(0.92, 0.88, 0.78, 0.34),
+		1.2,
+		true
+	)
 	draw_rect(win, Color("#5e5347"), false, 4.0)
 
 	# Diagonal sunbeam + floating dust motes
@@ -1228,6 +1397,34 @@ func _draw_bus() -> void:
 	draw_rect(Rect2(win.position.x, 290.0, win.size.x, 38.0), Color("#7d7362"))
 	draw_line(Vector2(win.position.x, 304.0), Vector2(win.end.x, 304.0), Color("#b5aa95", 0.55), 2.0)
 
+	# Scrolling roadside utility poles & overhead wires + kilometre markers
+	var pole_span: float = win.size.x + 180.0
+	var pole_step: float = pole_span / 5.0
+	var pole_xs: Array[float] = []
+	for p_i in 5:
+		var px: float = win.position.x - 90.0 + fposmod(float(p_i) * pole_step - city_x * 1.45, pole_span)
+		pole_xs.append(px)
+		draw_line(Vector2(px, 294.0), Vector2(px, 134.0), Color("#3b4447", 0.72), 3.0)
+		draw_line(Vector2(px - 10.0, 144.0), Vector2(px + 10.0, 144.0), Color("#465054", 0.78), 2.2)
+	pole_xs.sort()
+	for w_i in pole_xs.size() - 1:
+		var x0: float = pole_xs[w_i]
+		var x1: float = pole_xs[w_i + 1]
+		if x1 - x0 < pole_step * 1.35:
+			var prev_w: Vector2 = Vector2(x0, 144.0)
+			for s_i in 6:
+				var ft: float = float(s_i + 1) / 6.0
+				var cur_w: Vector2 = Vector2(lerpf(x0, x1, ft), 144.0 + sin(ft * PI) * 14.0)
+				draw_line(prev_w, cur_w, Color("#2f383b", 0.45), 1.1, true)
+				prev_w = cur_w
+	var km_span: float = win.size.x + 140.0
+	for k_i in 4:
+		var kx: float = win.position.x - 70.0 + fposmod(float(k_i) * (km_span / 4.0) - city_x * 1.85, km_span)
+		var km_r := Rect2(kx - 5.0, 288.0, 10.0, 15.0)
+		draw_rect(km_r, Color("#d8d1c1"))
+		draw_rect(Rect2(km_r.position.x, km_r.position.y, km_r.size.x, 4.0), Color("#b44c3f"))
+		draw_rect(km_r, Color("#49443c"), false, 1.0)
+
 	# Approaching "镇口红漆牌子" along right roadside
 	var sign_t := smoothstep(0.18, 0.92, morph)
 	var sign_x := lerpf(834.0, 692.0, sign_t)
@@ -1241,6 +1438,28 @@ func _draw_bus() -> void:
 	var sign_txt := "镇  口"
 	var sign_txt_w := ThemeKit.font().get_string_size(sign_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sign_font_sz).x
 	_caption(Vector2(sign_board.get_center().x - sign_txt_w * 0.5, sign_board.position.y + 22.0 * sign_scale), sign_txt, sign_font_sz, Color("#efe2c8"))
+
+	# Warm diagonal sun-flare rays from sun_pos as morph approaches hometown
+	var flare_strength: float = clampf(0.18 * morph + 0.82 * sign_t, 0.0, 1.0)
+	if flare_strength > 0.02:
+		var ray_specs: Array = [
+			[-155.0, 34.0, 0.08],
+			[-265.0, 56.0, 0.065],
+			[-385.0, 44.0, 0.05],
+		]
+		for r_idx in ray_specs.size():
+			var spec: Array = ray_specs[r_idx] as Array
+			var dx_far: float = float(spec[0])
+			var ray_w: float = float(spec[1])
+			var base_a: float = float(spec[2])
+			var shimmer: float = 0.85 + 0.15 * sin(elapsed * 1.6 + float(r_idx) * 1.4)
+			var ray_poly := PackedVector2Array([
+				sun_pos + Vector2(-8.0, 4.0),
+				sun_pos + Vector2(12.0, 8.0),
+				Vector2(sun_pos.x + dx_far + ray_w, win.end.y),
+				Vector2(sun_pos.x + dx_far, win.end.y),
+			])
+			draw_colored_polygon(ray_poly, Color(1.0, 0.88, 0.56, base_a * flare_strength * shimmer))
 
 	# Mask exterior scenery cleanly behind bus interior walls around window
 	draw_rect(Rect2(0.0, 52.0, win.position.x, 388.0), interior_col)
@@ -1268,9 +1487,9 @@ func _draw_bus() -> void:
 		draw_rect(seat, Color("#425054"))
 		draw_rect(Rect2(seat.position.x + 6.0, seat.position.y + 4.0, seat.size.x - 12.0, 12.0), Color("#6a767a"))
 		draw_rect(seat, Color("#242b2e"), false, 1.8)
-		# 老旧人造革磨裂，露出发黄海绵内芯
-		var tear_x := seat.position.x + (14.0 if seat_i == 0 else 22.0)
-		var tear_y := seat.position.y + (34.0 if seat_i == 0 else 58.0)
+		# 老旧人造革磨裂，露出发黄海绵内芯（避开座椅上的标签卡）
+		var tear_x := seat.position.x + (54.0 if seat_i == 0 else 20.0)
+		var tear_y := seat.position.y + (24.0 if seat_i == 0 else 84.0)
 		var sponge_poly := PackedVector2Array([
 			Vector2(tear_x, tear_y),
 			Vector2(tear_x + 24.0, tear_y - 4.0),

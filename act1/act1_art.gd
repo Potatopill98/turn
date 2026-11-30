@@ -5,6 +5,7 @@ extends RefCounted
 
 const ProceduralArt = preload("res://world/prologue_procedural_art.gd")
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Act1Data = preload("res://act1/act1_data.gd")
 
 const INK := ProceduralArt.INK
@@ -75,7 +76,16 @@ static func draw_npc(canvas: CanvasItem, font: Font, pos: Vector2, tag: String, 
 	var bend_dir: float = float(opts.get("bend_dir", 1.0))
 	var lean_x: float = float(opts.get("lean_x", 0.0))
 
-	ProceduralArt.draw_ground_shadow(canvas, pos + Vector2(bend * bend_dir * 4.0 * s, 2.0), (17.0 + squat * 3.0) * s, 0.28)
+	var t_ms: float = float(Time.get_ticks_msec())
+	var breath_wave: float = sin(t_ms * 0.0022 + pos.x * 0.03)
+	var breath_y: float = -breath_wave * 0.85 * s
+	var sh_swell: float = breath_wave * 0.38 * s
+	var blinking: bool = fmod(t_ms * 0.001 + absf(pos.x) * 0.017, 4.1) < 0.11
+
+	# 双层柔和落地软影
+	var shadow_anchor: Vector2 = pos + Vector2(bend * bend_dir * 4.0 * s, 2.0)
+	ProceduralArt.draw_ground_shadow(canvas, shadow_anchor + Vector2(-2.5 * s, 0.8), (21.5 + squat * 3.5) * s, 0.13)
+	ProceduralArt.draw_ground_shadow(canvas, shadow_anchor, (16.8 + squat * 3.0 + breath_wave * 0.3) * s, 0.28)
 
 	var squat_drop: float = squat * 26.0 * s
 	var torso_drop: float = bend * 22.0 * s + squat_drop
@@ -83,25 +93,49 @@ static func draw_npc(canvas: CanvasItem, font: Font, pos: Vector2, tag: String, 
 	var head_shift_x: float = bend * bend_dir * 13.0 * s + lean_x * 6.0 * s
 	var torso_shift_x: float = bend * bend_dir * 6.0 * s + lean_x * 3.0 * s
 
-	var head_c: Vector2 = pos + Vector2(head_shift_x, -76.0 * s + bob + head_drop)
-	var torso_top: float = pos.y - 58.0 * s + bob + torso_drop
+	var head_c: Vector2 = pos + Vector2(head_shift_x, -76.0 * s + bob + breath_y * 0.85 + head_drop)
+	var torso_top: float = pos.y - 58.0 * s + bob + breath_y + torso_drop
 	var torso_bot: float = pos.y - (20.0 - squat * 10.0) * s + bob + bend * 4.0 * s
 
-	# Legs
+	# Legs & shoes
 	var leg_h: float = (22.0 - squat * 10.0) * s
 	var leg_y: float = pos.y - leg_h - 2.0 * s
 	canvas.draw_rect(Rect2(pos.x - 9.0 * s, leg_y, 7.0 * s, leg_h), Color("#252d30"))
 	canvas.draw_rect(Rect2(pos.x + 2.0 * s, leg_y, 7.0 * s, leg_h), Color("#252d30"))
+	canvas.draw_rect(Rect2(pos.x - 9.8 * s, pos.y - 4.2 * s, 8.2 * s, 3.6 * s), Color("#1b2123"))
+	canvas.draw_rect(Rect2(pos.x + 1.6 * s, pos.y - 4.2 * s, 8.2 * s, 3.6 * s), Color("#1b2123"))
 
-	# Coat
+	# Coat + hem & collar shading
+	var top_y: float = torso_top + 6.0 * s
+	var top_half_w: float = 16.0 * s + sh_swell
+	var bot_half_w: float = 19.0 * s + sh_swell * 0.5
 	var body := PackedVector2Array([
-		Vector2(pos.x - 16.0 * s + torso_shift_x, torso_top + 6.0 * s),
-		Vector2(pos.x + 16.0 * s + torso_shift_x, torso_top + 6.0 * s),
-		Vector2(pos.x + 19.0 * s + torso_shift_x * 0.35, torso_bot),
-		Vector2(pos.x - 19.0 * s + torso_shift_x * 0.35, torso_bot),
+		Vector2(pos.x - top_half_w + torso_shift_x, top_y),
+		Vector2(pos.x + top_half_w + torso_shift_x, top_y),
+		Vector2(pos.x + bot_half_w + torso_shift_x * 0.35, torso_bot),
+		Vector2(pos.x - bot_half_w + torso_shift_x * 0.35, torso_bot),
 	])
 	canvas.draw_colored_polygon(body, coat)
+	var hem_h: float = minf(6.2 * s, maxf(2.0 * s, (torso_bot - top_y) * 0.22))
+	var hem_y: float = torso_bot - hem_h
+	var hem_poly := PackedVector2Array([
+		Vector2(pos.x - (bot_half_w - 0.6 * s) + torso_shift_x * 0.42, hem_y),
+		Vector2(pos.x + (bot_half_w - 0.6 * s) + torso_shift_x * 0.42, hem_y),
+		Vector2(pos.x + bot_half_w + torso_shift_x * 0.35, torso_bot),
+		Vector2(pos.x - bot_half_w + torso_shift_x * 0.35, torso_bot),
+	])
+	canvas.draw_colored_polygon(hem_poly, coat.darkened(0.18))
+	var collar_poly := PackedVector2Array([
+		Vector2(pos.x - 6.5 * s + torso_shift_x, top_y),
+		Vector2(pos.x + 6.5 * s + torso_shift_x, top_y),
+		Vector2(pos.x + torso_shift_x * 0.85, top_y + 7.5 * s),
+	])
+	canvas.draw_colored_polygon(collar_poly, coat.darkened(0.24))
+	canvas.draw_line(Vector2(pos.x - 7.5 * s + torso_shift_x, top_y + 0.8 * s), Vector2(pos.x + torso_shift_x * 0.85, top_y + 8.2 * s), coat.lightened(0.14), 1.3 * s, true)
+	canvas.draw_line(Vector2(pos.x + 7.5 * s + torso_shift_x, top_y + 0.8 * s), Vector2(pos.x + torso_shift_x * 0.85, top_y + 8.2 * s), coat.lightened(0.14), 1.3 * s, true)
+	canvas.draw_line(Vector2(pos.x + torso_shift_x * 0.8, top_y + 8.2 * s), Vector2(pos.x + torso_shift_x * 0.38, torso_bot - 1.0 * s), Color(INK, 0.28), 1.1)
 	canvas.draw_polyline(body, INK, 1.5, true)
+	canvas.draw_line(body[3], body[0], INK, 1.5, true)
 
 	# Optional apron (妈妈)
 	if bool(opts.get("apron", false)):
@@ -111,7 +145,7 @@ static func draw_npc(canvas: CanvasItem, font: Font, pos: Vector2, tag: String, 
 
 	# Optional guitar case / guitar held (陈小满)
 	if bool(opts.get("guitar", false)):
-		var g_off := Vector2(torso_shift_x * 0.5, torso_drop * 0.6)
+		var g_off := Vector2(torso_shift_x * 0.5, torso_drop * 0.6 + breath_y * 0.5)
 		canvas.draw_line(pos + Vector2(-12.0 * s, -42.0 * s) + g_off, pos + Vector2(18.0 * s, -68.0 * s) + g_off, Color("#633e26"), 4.2)
 		canvas.draw_circle(pos + Vector2(-10.0 * s, -36.0 * s) + g_off, 13.0 * s, Color("#9c6338"))
 		canvas.draw_circle(pos + Vector2(-10.0 * s, -36.0 * s) + g_off, 4.0 * s, Color("#241913"))
@@ -166,8 +200,13 @@ static func draw_npc(canvas: CanvasItem, font: Font, pos: Vector2, tag: String, 
 		canvas.draw_circle(head_c + Vector2(12.0 * s, 2.0 * s), 5.5 * s, hair)
 
 	var eye_y: float = 1.0 + bend * 2.5 * s
-	canvas.draw_circle(head_c + Vector2(-4.0 * s, eye_y), 1.4, INK)
-	canvas.draw_circle(head_c + Vector2(4.0 * s, eye_y), 1.4, INK)
+	if blinking:
+		var ew: float = maxf(1.0, 1.2 * s)
+		canvas.draw_line(head_c + Vector2(-5.4 * s, eye_y), head_c + Vector2(-2.5 * s, eye_y), INK, ew, true)
+		canvas.draw_line(head_c + Vector2(2.5 * s, eye_y), head_c + Vector2(5.4 * s, eye_y), INK, ew, true)
+	else:
+		canvas.draw_circle(head_c + Vector2(-4.0 * s, eye_y), 1.4, INK)
+		canvas.draw_circle(head_c + Vector2(4.0 * s, eye_y), 1.4, INK)
 
 	if not tag.is_empty():
 		var tag_off_v: Variant = opts.get("tag_offset", Vector2.ZERO)
@@ -532,9 +571,15 @@ static func draw_area_1_night_street(canvas: CanvasItem, font: Font, elapsed: fl
 	canvas.draw_rect(Rect2(60, 126, 150, 144), Color("#383a3d"))
 	canvas.draw_rect(Rect2(108, 182, 54, 86), Color("#20282c"))
 	var voice_lit: bool = bool(state.get("voice_lamp_lit", false))
+	var stomp_t: float = clampf(float(state.get("voice_lamp_stomp_t", 0.0)), 0.0, 1.0)
 	canvas.draw_circle(Vector2(135, 164), 7.0, Color("#f7dd94") if voice_lit else Color("#4a4f52"))
 	if voice_lit:
 		canvas.draw_circle(Vector2(135, 224), 84.0, Color(0.98, 0.85, 0.50, 0.20))
+		if stomp_t > 0.02:
+			var r_stomp: float = lerpf(8.0, 34.0, 1.0 - stomp_t)
+			canvas.draw_set_transform(Vector2(135.0, 268.0), 0.0, Vector2(1.0, 0.36))
+			canvas.draw_arc(Vector2.ZERO, r_stomp, 0.0, TAU, 24, Color("#f5dc93", stomp_t * 0.72), 1.8)
+			canvas.draw_set_transform(Vector2.ZERO)
 		for mi in 3:
 			var ma: float = elapsed * (2.6 + float(mi) * 0.7) + float(mi) * 2.1
 			var mp := Vector2(135.0 + cos(ma) * (16.0 + float(mi) * 5.0), 166.0 + sin(ma * 1.4) * 9.0)
@@ -650,10 +695,17 @@ static func draw_area_1_night_street(canvas: CanvasItem, font: Font, elapsed: fl
 				"tag_offset": Vector2(90.0, 12.0),
 			})
 
-	# 小满背吉他匆忙掠过残影动画
+	# 小满背吉他匆忙掠过残影动画（黑背带一甩一甩往东跑去）
 	var flee_t: float = float(state.get("flee_progress", 1.0))
 	if slam_done and flee_t < 1.0:
 		var fx: float = lerpf(590.0, 1280.0, flee_t)
+		var whip: float = sin(elapsed * 16.0) * 5.0
+		var strap_pts := PackedVector2Array([
+			Vector2(fx - 4.0, 272.0),
+			Vector2(fx - 17.0, 281.0 + whip * 0.4),
+			Vector2(fx - 29.0, 290.0 + whip),
+		])
+		canvas.draw_polyline(strap_pts, Color("#181c21"), 2.4, true)
 		draw_npc(canvas, font, Vector2(fx, 332.0), "背吉他的姑娘（掠过）", Color("#8c4e43"), Color("#242226"), {
 			"guitar": true, "ponytail": true, "height": 88.0, "highlight": true,
 		})
@@ -1010,6 +1062,22 @@ static func draw_area_3_shop_front(canvas: CanvasItem, font: Font, is_morning: b
 		canvas.draw_rect(Rect2(316, 244, 344, 58), Color("#6b4f3b"))
 		canvas.draw_rect(Rect2(322, 238, 332, 46), Color("#8a664b"))
 		canvas.draw_rect(Rect2(316, 244, 344, 58), INK, false, 1.4)
+		# 柜台左端一筐橘子与冷掉的水杯 + 右端老陈未熄烟灰与微弱烟缕
+		canvas.draw_rect(Rect2(332, 232, 26, 13), Color("#9d7548"))
+		canvas.draw_rect(Rect2(332, 232, 26, 13), INK, false, 1.0)
+		for oi in 4:
+			var oc_x: float = 337.0 + float(oi) * 5.2
+			canvas.draw_circle(Vector2(oc_x, 231.0 - (3.0 if oi % 2 == 1 else 0.0)), 3.0, Color("#de7b2a"))
+		canvas.draw_rect(Rect2(368, 244, 12, 15), Color("#cdd6d0"))
+		canvas.draw_rect(Rect2(368, 244, 12, 15), INK, false, 1.0)
+		canvas.draw_rect(Rect2(608, 249, 16, 7), Color("#494f54"))
+		canvas.draw_line(Vector2(614, 251), Vector2(624, 248), Color("#dcd7ce"), 1.6)
+		canvas.draw_circle(Vector2(624, 248), 1.6, Color("#e06e46", 0.85))
+		for sm_i in 3:
+			var sm_t: float = fposmod(t_sec * 0.34 + float(sm_i) * 0.33, 1.0)
+			var sm_x: float = 624.0 + sin(t_sec * 1.6 + float(sm_i) * 1.4) * 5.0
+			var sm_y: float = 244.0 - sm_t * 28.0
+			canvas.draw_circle(Vector2(sm_x, sm_y), 2.4 + sm_t * 3.0, Color(0.84, 0.86, 0.88, (1.0 - sm_t) * 0.28))
 		# 柜台吊灯暖光锥
 		canvas.draw_colored_polygon(PackedVector2Array([
 			Vector2(474, 86), Vector2(498, 86), Vector2(598, 294), Vector2(374, 294),
@@ -1679,13 +1747,19 @@ static func draw_area_7_dream(canvas: CanvasItem, font: Font, dream_stage: int, 
 				])
 				canvas.draw_colored_polygon(cone, Color(0.96, 0.79, 0.44, 0.13))
 				canvas.draw_circle(Vector2(480, 132), 36.0, Color(0.98, 0.84, 0.50, 0.18))
-				# 湿石板上的温暖白炽椭圆光池
+				# 湿石板上的温暖白炽椭圆光池 + 路灯照出瘦长歪斜的人影
 				canvas.draw_set_transform(Vector2(480.0, 386.0), 0.0, Vector2(1.0, 0.34))
 				canvas.draw_circle(Vector2.ZERO, 136.0, Color(0.96, 0.78, 0.44, 0.18))
 				canvas.draw_circle(Vector2.ZERO, 78.0, Color(0.98, 0.85, 0.56, 0.20))
 				canvas.draw_set_transform(Vector2.ZERO)
+				canvas.draw_colored_polygon(PackedVector2Array([
+					Vector2(472, 396), Vector2(488, 396),
+					Vector2(422, 434), Vector2(404, 426),
+				]), Color(0.05, 0.07, 0.11, 0.45))
 
-			# 墙根黑菜叶
+			# 墙根黑菜叶与湿碎红砖块
+			canvas.draw_rect(Rect2(264, 372, 12, 8), Color("#59322c"))
+			canvas.draw_rect(Rect2(278, 378, 10, 7), Color("#4a2924"))
 			canvas.draw_circle(Vector2(296, 368), 18.0, Color("#1f3023"))
 			canvas.draw_circle(Vector2(314, 376), 13.0, Color("#152217"))
 			canvas.draw_line(Vector2(288, 364), Vector2(308, 374), Color("#3d5740"), 1.3)
@@ -1696,16 +1770,23 @@ static func draw_area_7_dream(canvas: CanvasItem, font: Font, dream_stage: int, 
 			canvas.draw_rect(Rect2(556, 260, 30, 8), Color("#11171b"))
 			canvas.draw_rect(Rect2(548, 234, 46, 110), INK, false, 1.4)
 
-			# 右侧巷口暗影中的旧木箱剪影（回家锁进木箱）
+			# 右侧巷口暗影中的旧木箱剪影（上方压着沉重纸箱，三折通知压锁其下）
 			var trunk := Rect2(726, 336, 76, 46)
 			canvas.draw_rect(trunk, Color(0.24, 0.19, 0.15, 0.82))
 			canvas.draw_rect(Rect2(726, 336, 76, 14), Color(0.32, 0.24, 0.18, 0.84))
 			canvas.draw_rect(trunk, Color(GOLD_DIM, 0.50), false, 1.3)
 			canvas.draw_rect(Rect2(759, 346, 10, 9), Color(GOLD_DIM, 0.72))
+			canvas.draw_rect(Rect2(750, 323, 36, 13), Color("#6b5944"))
+			canvas.draw_rect(Rect2(750, 323, 36, 13), Color("#362b20"), false, 1.0)
+			canvas.draw_line(Vector2(768, 323), Vector2(768, 336), Color("#8c7a5f"), 1.2)
 			if visited.has("mailbox") and flashback != "mailbox":
 				# 已折好的三折白色通知悄然落向木箱旁
-				canvas.draw_rect(Rect2(738, 326, 26, 9), Color("#f2ead8"))
-				canvas.draw_rect(Rect2(738, 326, 26, 9), Color("#7d694c"), false, 1.0)
+				canvas.draw_rect(Rect2(730, 326, 18, 9), Color("#f2ead8"))
+				canvas.draw_rect(Rect2(730, 326, 18, 9), Color("#7d694c"), false, 1.0)
+			var corr_t: float = clampf(float(state.get("corridor_t", 0.0)), 0.0, 1.0)
+			if corr_t > 0.02:
+				canvas.draw_rect(Rect2(96, 86, 46, 280), Color(0.08, 0.11, 0.16, 0.58 * corr_t))
+				canvas.draw_line(Vector2(142, 182), Vector2(124, 212), Color(0.75, 0.65, 0.45, 0.75 * corr_t), 2.5)
 			label_pill(canvas, font, Vector2(764, 314), "回家锁进木箱", Color("#b8aa90"), 10)
 
 			var has_inset: bool = flashback == "cabbage" or flashback == "mailbox"
@@ -1889,11 +1970,22 @@ static func draw_area_7_dream(canvas: CanvasItem, font: Font, dream_stage: int, 
 			canvas.draw_line(Vector2(326.0, 150.0), Vector2(440.0, 150.0), Color("#b39b74"), 1.0)
 			canvas.draw_string(font, Vector2(326.0, 166.0), "签名：", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#5c4a36"))
 			canvas.draw_string(font, Vector2(362.0, 182.0), "陈守业", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, INK)
-			# 柜台上压着的整张报名表与零钱路费
+			# 柜台上压着的整张报名表、零钱路费、白昼旧账本 + 角落小筐橘子
+			canvas.draw_rect(Rect2(214, 206, 30, 22), Color("#ede3cc"))
+			canvas.draw_rect(Rect2(214, 206, 30, 22), INK, false, 1.0)
+			canvas.draw_line(Vector2(229, 206), Vector2(229, 228), Color("#807361"), 1.0)
 			canvas.draw_rect(Rect2(342, 214, 54, 30), Color("#f5ebd6"))
 			canvas.draw_rect(Rect2(342, 214, 54, 30), GOLD, false, 1.2)
 			canvas.draw_rect(Rect2(252, 216, 40, 22), Color("#5c8566")) # 塞给小满的路费纸币
 			canvas.draw_rect(Rect2(252, 216, 40, 22), INK, false, 1.0)
+			# 右侧角落黑夜电视雪花光晕与柜台底旧报纸盖住的撕碎白纸角
+			var tv_rect := Rect2(780, 214, 54, 38)
+			canvas.draw_rect(tv_rect, Color("#1f2630"))
+			canvas.draw_rect(Rect2(786, 220, 42, 26), Color(0.58, 0.78, 0.96, 0.24 + 0.08 * sin(elapsed * 9.0)))
+			canvas.draw_rect(tv_rect, Color("#0d131d"), false, 1.4)
+			canvas.draw_rect(Rect2(604, 260, 44, 10), Color("#cfc9bc"))
+			canvas.draw_rect(Rect2(616, 263, 38, 10), Color("#6c7682"))
+			canvas.draw_rect(Rect2(616, 263, 38, 10), Color("#262f3b"), false, 1.0)
 
 			# 右半主题视觉 1：单盏暖台灯照亮新换的第三根吉他弦 + 「弦换了，这副好。」纸条
 			canvas.draw_circle(Vector2(546.0, 220.0), 78.0, Color(0.98, 0.80, 0.44, 0.17))
@@ -1974,3 +2066,328 @@ static func draw_area_7_dream(canvas: CanvasItem, font: Font, dream_stage: int, 
 			label_pill(canvas, font, Vector2(548, 286), "夜里换弦纸条", GOLD if not visited.has("strings") else PAPER, 11)
 			label_pill(canvas, font, Vector2(706, 286), "白天签字 · 入夜撕成四片", GOLD if not visited.has("tear_table") else PAPER, 11)
 			label_pill(canvas, font, Vector2(784, 434), "梦醒 · 次日清晨 →", GOLD, 12)
+
+
+# ==============================================================================
+# 第一幕叙事画中画特写卡（右上角 328x152，绝不遮挡顶栏与底栏对话）
+# ==============================================================================
+static func draw_act1_pip(
+	canvas: CanvasItem,
+	font: Font,
+	mode: String,
+	open_t: float,
+	elapsed: float
+) -> void:
+	if mode.is_empty():
+		return
+	var caption: String = ""
+	var accent: Color = GOLD
+	match mode:
+		"mama_hair":
+			caption = "灶台灯光下 · 妈妈鬓角的白发"
+			accent = Color("#e8b878")
+		"bridge_strings":
+			caption = "河风里的吉他弦"
+			accent = Color("#8ab4cf")
+		"station_ledger":
+			caption = "2023年08月17日 · 售票登记薄"
+			accent = Color("#d99a6c")
+		_:
+			return
+
+	var open_norm: float = clampf(open_t * 4.5, 0.0, 1.0)
+	var k: float = UiChrome.ease_out_cubic(open_norm)
+	var alpha: float = clampf(0.25 + 0.75 * k, 0.0, 1.0)
+	var inner: Rect2 = UiChrome.draw_pip_frame(
+		canvas,
+		font,
+		Rect2(584.0, 60.0, 328.0, 152.0),
+		caption,
+		accent,
+		open_norm,
+		elapsed
+	)
+
+	match mode:
+		"mama_hair":
+			_draw_pip_mama_hair(canvas, inner, alpha, elapsed)
+		"bridge_strings":
+			_draw_pip_bridge_strings(canvas, inner, alpha, elapsed)
+		"station_ledger":
+			_draw_pip_station_ledger(canvas, font, inner, alpha, open_t, elapsed)
+
+
+static func _draw_pip_mama_hair(
+	canvas: CanvasItem,
+	inner: Rect2,
+	alpha: float,
+	elapsed: float
+) -> void:
+	var x0: float = inner.position.x
+	var y0: float = inner.position.y
+	var w: float = inner.size.x
+	var h: float = inner.size.y
+
+	# 暖调厨房暗壁与瓷砖细缝
+	canvas.draw_rect(inner, Color(0.10, 0.085, 0.075, alpha))
+	for ty in [y0 + 30.0, y0 + 60.0, y0 + 90.0]:
+		canvas.draw_line(Vector2(x0 + 4.0, ty), Vector2(x0 + w - 4.0, ty), Color(0.24, 0.20, 0.17, 0.35 * alpha), 1.0)
+	for tx in [x0 + 62.0, x0 + 124.0, x0 + 186.0, x0 + 248.0]:
+		canvas.draw_line(Vector2(tx, y0 + 2.0), Vector2(tx, y0 + 90.0), Color(0.24, 0.20, 0.17, 0.28 * alpha), 1.0)
+
+	# 灶台桌面沿边
+	canvas.draw_rect(Rect2(x0, y0 + 92.0, w, h - 92.0), Color(0.18, 0.16, 0.15, alpha))
+	canvas.draw_line(Vector2(x0, y0 + 92.0), Vector2(x0 + w, y0 + 92.0), Color(0.45, 0.38, 0.30, 0.65 * alpha), 1.3)
+
+	# 悬垂暖黄白炽灯泡与界内柔光锥（严格限定在 inner 框内不溢出）
+	var bulb := Vector2(x0 + 78.0, y0 + 24.0)
+	var pulse: float = 0.94 + 0.06 * sin(elapsed * 4.6)
+	var lamp_spill := PackedVector2Array([
+		Vector2(x0 + 42.0, y0 + 8.0),
+		Vector2(x0 + 132.0, y0 + 8.0),
+		Vector2(x0 + 236.0, y0 + 108.0),
+		Vector2(x0 + 10.0, y0 + 108.0),
+	])
+	canvas.draw_colored_polygon(lamp_spill, Color(0.98, 0.76, 0.38, 0.11 * pulse * alpha))
+	canvas.draw_line(Vector2(bulb.x, y0), bulb + Vector2(0.0, -7.0), Color(0.16, 0.15, 0.14, alpha), 2.0)
+	canvas.draw_rect(Rect2(bulb.x - 4.0, bulb.y - 8.0, 8.0, 5.0), Color(0.48, 0.42, 0.30, alpha))
+	for gi in 5:
+		var r: float = 22.0 - float(gi) * 3.2
+		var ga: float = (0.08 + float(gi) * 0.06) * pulse * alpha
+		canvas.draw_circle(bulb + Vector2(0.0, 2.0), r, Color(0.98, 0.78, 0.42, ga))
+	canvas.draw_circle(bulb + Vector2(0.0, 2.0), 5.8, Color(1.0, 0.91, 0.66, 0.92 * alpha))
+	canvas.draw_circle(bulb + Vector2(0.0, 2.5), 2.5, Color(1.0, 0.98, 0.88, alpha))
+
+	# 左下方热锅/水壶边缘与袅袅升起的热气曲线
+	var kettle_c := Vector2(x0 + 62.0, y0 + 98.0)
+	canvas.draw_rect(Rect2(x0 + 18.0, y0 + 82.0, 88.0, 30.0), Color(0.12, 0.13, 0.14, alpha))
+	canvas.draw_rect(Rect2(x0 + 14.0, y0 + 79.0, 96.0, 6.0), Color(0.32, 0.34, 0.36, alpha))
+	canvas.draw_arc(kettle_c + Vector2(0.0, -19.0), 22.0, PI * 1.05, PI * 1.95, 14, Color(0.42, 0.44, 0.46, alpha), 3.0, true)
+	canvas.draw_circle(kettle_c + Vector2(0.0, -40.0), 3.5, Color(0.64, 0.56, 0.46, alpha))
+
+	for si in 3:
+		var sx_base: float = x0 + 36.0 + float(si) * 24.0
+		var s_pts := PackedVector2Array()
+		for step in 8:
+			var ft: float = float(step) / 7.0
+			var sy: float = lerpf(y0 + 75.0, y0 + 16.0, ft)
+			var sx: float = sx_base + sin(elapsed * 2.4 + float(si) * 1.5 + ft * 4.5) * (4.0 + ft * 4.5)
+			s_pts.append(Vector2(sx, sy))
+		canvas.draw_polyline(s_pts, Color(0.96, 0.92, 0.84, (0.28 - float(si) * 0.04) * alpha), 1.8, true)
+
+	# 右侧妈妈近景侧影（深灰鬓发、低垂眉眼、衣领）
+	var face_anchor := Vector2(x0 + 210.0, y0 + 58.0)
+	# 肩颈与暗灰青围裙衣领
+	var torso := PackedVector2Array([
+		Vector2(x0 + 178.0, y0 + h),
+		Vector2(x0 + 194.0, y0 + 82.0),
+		Vector2(x0 + 258.0, y0 + 80.0),
+		Vector2(x0 + 286.0, y0 + h),
+	])
+	canvas.draw_colored_polygon(torso, Color(0.28, 0.33, 0.32, alpha))
+	canvas.draw_line(Vector2(x0 + 192.0, y0 + 85.0), Vector2(x0 + 224.0, y0 + 106.0), Color(0.56, 0.52, 0.46, 0.72 * alpha), 1.6, true)
+
+	# 颈部与朝左微低头的侧脸轮廓
+	var head_profile := PackedVector2Array([
+		face_anchor + Vector2(-28.0, -24.0),
+		face_anchor + Vector2(-36.0, -6.0),
+		face_anchor + Vector2(-42.0, 4.0),   # 鼻尖
+		face_anchor + Vector2(-36.0, 9.0),
+		face_anchor + Vector2(-35.0, 18.0),  # 下巴
+		face_anchor + Vector2(-22.0, 26.0),
+		face_anchor + Vector2(6.0, 28.0),
+		face_anchor + Vector2(28.0, 12.0),
+		face_anchor + Vector2(30.0, -18.0),
+		face_anchor + Vector2(6.0, -34.0),
+	])
+	canvas.draw_colored_polygon(head_profile, Color(0.80, 0.64, 0.51, alpha))
+	# 面向灶台灯泡一侧的暖色边缘光
+	canvas.draw_polyline(PackedVector2Array([
+		face_anchor + Vector2(-28.0, -24.0),
+		face_anchor + Vector2(-36.0, -6.0),
+		face_anchor + Vector2(-42.0, 4.0),
+		face_anchor + Vector2(-35.0, 18.0),
+	]), Color(1.0, 0.87, 0.62, 0.78 * alpha), 1.8, true)
+	# 低垂的眉眼
+	canvas.draw_arc(face_anchor + Vector2(-24.0, -1.0), 5.0, 0.15, PI - 0.15, 8, Color(0.20, 0.17, 0.16, alpha), 1.5, true)
+
+	# 深灰发髻与覆盖鬓角的深灰发丝底块
+	var hair_mass := PackedVector2Array([
+		face_anchor + Vector2(-28.0, -24.0),
+		face_anchor + Vector2(-10.0, -36.0),
+		face_anchor + Vector2(18.0, -34.0),
+		face_anchor + Vector2(36.0, -16.0),
+		face_anchor + Vector2(34.0, 12.0),
+		face_anchor + Vector2(14.0, 20.0),
+		face_anchor + Vector2(2.0, 8.0),
+		face_anchor + Vector2(-8.0, -10.0),
+		face_anchor + Vector2(-22.0, -18.0),
+	])
+	canvas.draw_colored_polygon(hair_mass, Color(0.24, 0.26, 0.29, alpha))
+	canvas.draw_circle(face_anchor + Vector2(38.0, 0.0), 13.0, Color(0.21, 0.23, 0.26, alpha))
+	canvas.draw_arc(face_anchor + Vector2(38.0, 0.0), 13.0, -PI * 0.6, PI * 0.6, 10, Color(0.45, 0.44, 0.42, 0.45 * alpha), 1.2, true)
+
+	# 鬓角 3 根清晰微闪的银白发丝
+	var temple := face_anchor + Vector2(-12.0, -12.0)
+	for wi in 3:
+		var dy_off: float = float(wi) * 5.2
+		var glint: float = 0.78 + 0.22 * sin(elapsed * 3.8 + float(wi) * 1.45)
+		var strand := PackedVector2Array([
+			temple + Vector2(-4.0, dy_off),
+			temple + Vector2(6.0, dy_off + 7.5),
+			temple + Vector2(14.0, dy_off + 18.0),
+			temple + Vector2(20.0, dy_off + 26.0),
+		])
+		canvas.draw_polyline(strand, Color(0.95, 0.97, 1.0, glint * alpha), 1.65, true)
+		var sparkle_pt: Vector2 = temple + Vector2(6.0 + float(wi) * 2.5, dy_off + 8.0 + float(wi) * 3.0)
+		var sp_len: float = 3.2 * glint
+		canvas.draw_line(sparkle_pt + Vector2(-sp_len, 0.0), sparkle_pt + Vector2(sp_len, 0.0), Color(1.0, 0.96, 0.84, glint * 0.85 * alpha), 1.0, true)
+		canvas.draw_line(sparkle_pt + Vector2(0.0, -sp_len), sparkle_pt + Vector2(0.0, sp_len), Color(1.0, 0.96, 0.84, glint * 0.85 * alpha), 1.0, true)
+
+
+static func _draw_pip_bridge_strings(
+	canvas: CanvasItem,
+	inner: Rect2,
+	alpha: float,
+	elapsed: float
+) -> void:
+	var x0: float = inner.position.x
+	var y0: float = inner.position.y
+	var w: float = inner.size.x
+	var h: float = inner.size.y
+
+	# 月夜暗河水面底色
+	canvas.draw_rect(inner, Color(0.055, 0.09, 0.135, alpha))
+	canvas.draw_rect(Rect2(x0, y0, w, 34.0), Color(0.08, 0.13, 0.19, 0.72 * alpha))
+
+	# 暗色流动河水波纹与月光微碎斑
+	for ri in 6:
+		var ry: float = y0 + 24.0 + float(ri) * 16.5
+		var phase: float = elapsed * (1.5 + float(ri % 3) * 0.35) + float(ri) * 1.4
+		var r_pts := PackedVector2Array()
+		for seg in 11:
+			var ft: float = float(seg) / 10.0
+			var rx: float = x0 + 6.0 + ft * (w - 12.0)
+			var wy: float = ry + sin(phase + ft * 8.0) * 2.1
+			r_pts.append(Vector2(rx, wy))
+		var r_alpha: float = (0.22 + 0.14 * sin(elapsed * 2.0 + float(ri))) * alpha
+		canvas.draw_polyline(r_pts, Color(0.56, 0.74, 0.89, r_alpha), 1.3, true)
+
+	# 吉他面板、音孔与琴码特写（斜切铺陈于画框中上部）
+	var body_poly := PackedVector2Array([
+		Vector2(x0 + 36.0, y0 + 6.0),
+		Vector2(x0 + 286.0, y0 + 14.0),
+		Vector2(x0 + 298.0, y0 + 92.0),
+		Vector2(x0 + 52.0, y0 + 96.0),
+		Vector2(x0 + 22.0, y0 + 54.0),
+	])
+	canvas.draw_colored_polygon(body_poly, Color(0.35, 0.23, 0.15, alpha))
+	canvas.draw_polyline(body_poly, Color(0.68, 0.56, 0.42, 0.75 * alpha), 1.6, true)
+
+	# 月光斜洒在琴面上的冷银反光带
+	canvas.draw_colored_polygon(PackedVector2Array([
+		Vector2(x0 + 58.0, y0 + 10.0),
+		Vector2(x0 + 146.0, y0 + 12.0),
+		Vector2(x0 + 114.0, y0 + 92.0),
+		Vector2(x0 + 46.0, y0 + 90.0),
+	]), Color(0.70, 0.84, 0.96, 0.08 * alpha))
+
+	# 音孔与双圈镶边饰环
+	var hole := Vector2(x0 + 124.0, y0 + 52.0)
+	canvas.draw_circle(hole, 32.0, Color(0.24, 0.16, 0.11, alpha))
+	canvas.draw_arc(hole, 30.5, 0.0, TAU, 28, Color(0.84, 0.73, 0.52, 0.72 * alpha), 1.4, true)
+	canvas.draw_arc(hole, 27.5, 0.0, TAU, 28, Color(0.58, 0.48, 0.34, 0.65 * alpha), 1.0, true)
+	canvas.draw_circle(hole, 25.0, Color(0.05, 0.04, 0.04, alpha))
+
+	# 右侧木质琴码与白色弦枕
+	var bridge_r := Rect2(x0 + 224.0, y0 + 30.0, 22.0, 46.0)
+	canvas.draw_rect(bridge_r, Color(0.21, 0.13, 0.09, alpha))
+	canvas.draw_rect(bridge_r, Color(0.10, 0.07, 0.05, alpha), false, 1.2)
+	canvas.draw_rect(Rect2(bridge_r.position.x + 3.0, bridge_r.position.y + 4.0, 3.0, 38.0), Color(0.91, 0.87, 0.78, alpha))
+
+	# 6 根冷月微光钢弦（越过音孔连至琴码弦钉）
+	for si in 6:
+		var sy: float = y0 + 38.0 + float(si) * 5.6
+		var vib: float = sin(elapsed * 28.0 + float(si)) * (0.8 if si == 2 else 0.18)
+		var glint: float = 0.68 + 0.32 * sin(elapsed * 3.1 + float(si) * 0.9)
+		var p_start := Vector2(x0 + 30.0, sy)
+		var p_mid := Vector2(hole.x, sy + vib)
+		var p_end := Vector2(bridge_r.position.x + 14.0, sy)
+		var str_col := Color(0.76, 0.88, 0.98, glint * alpha)
+		canvas.draw_polyline(PackedVector2Array([p_start, p_mid, p_end]), str_col, 1.45 - float(si) * 0.08, true)
+		canvas.draw_circle(p_end, 1.7, Color(0.92, 0.89, 0.80, alpha))
+
+	# 小满轻搭在琴弦上的右手手指轮廓
+	var palm := Vector2(x0 + 194.0, y0 + 20.0)
+	canvas.draw_circle(palm + Vector2(6.0, -4.0), 14.0, Color(0.76, 0.64, 0.56, alpha))
+	for fi in 4:
+		var fx: float = x0 + 158.0 + float(fi) * 12.0
+		var fy_top: float = y0 + 22.0 + float(fi) * 1.4
+		var fy_tip: float = y0 + 49.0 + sin(elapsed * 1.8 + float(fi) * 0.7) * 1.0 + float(fi) * 2.0
+		canvas.draw_line(Vector2(fx + 10.0, fy_top), Vector2(fx, fy_tip), Color(0.84, 0.72, 0.63, alpha), 5.6, true)
+		canvas.draw_line(Vector2(fx + 10.0, fy_top), Vector2(fx, fy_tip), Color(0.45, 0.36, 0.32, 0.55 * alpha), 1.0, true)
+		canvas.draw_circle(Vector2(fx, fy_tip), 2.5, Color(0.90, 0.80, 0.72, alpha))
+
+
+static func _draw_pip_station_ledger(
+	canvas: CanvasItem,
+	font: Font,
+	inner: Rect2,
+	alpha: float,
+	open_t: float,
+	elapsed: float
+) -> void:
+	var x0: float = inner.position.x
+	var y0: float = inner.position.y
+	var w: float = inner.size.x
+	var h: float = inner.size.y
+
+	# 车站窗口内暗墙与木质售票柜台台面
+	canvas.draw_rect(inner, Color(0.085, 0.10, 0.12, alpha))
+	var counter := Rect2(x0, y0 + 76.0, w, h - 76.0)
+	canvas.draw_rect(counter, Color(0.33, 0.23, 0.15, alpha))
+	canvas.draw_line(Vector2(x0, y0 + 76.0), Vector2(x0 + w, y0 + 76.0), Color(0.58, 0.44, 0.30, alpha), 1.6)
+	for gy in [y0 + 88.0, y0 + 101.0]:
+		canvas.draw_line(Vector2(x0 + 8.0, gy), Vector2(x0 + w - 8.0, gy), Color(0.24, 0.16, 0.10, 0.65 * alpha), 1.0)
+
+	# 摊开的线装发车登记簿（深灰布面边框 + 左右米黄横格页）
+	var book := Rect2(x0 + 18.0, y0 + 14.0, 210.0, 88.0)
+	canvas.draw_rect(Rect2(book.position + Vector2(3.0, 4.0), book.size), Color(0.03, 0.04, 0.05, 0.55 * alpha))
+	canvas.draw_rect(book, Color(0.20, 0.24, 0.28, alpha))
+	var left_page := Rect2(book.position.x + 5.0, book.position.y + 5.0, 97.0, 78.0)
+	var right_page := Rect2(book.position.x + 108.0, book.position.y + 5.0, 97.0, 78.0)
+	canvas.draw_rect(left_page, Color(0.93, 0.89, 0.80, alpha))
+	canvas.draw_rect(right_page, Color(0.90, 0.85, 0.75, alpha))
+	canvas.draw_line(Vector2(book.position.x + 105.0, book.position.y + 4.0), Vector2(book.position.x + 105.0, book.end.y - 4.0), Color(0.32, 0.28, 0.24, alpha), 2.0)
+
+	# 横格线与手写车次墨迹
+	for li in 5:
+		var ly: float = left_page.position.y + 15.0 + float(li) * 12.5
+		canvas.draw_line(Vector2(left_page.position.x + 6.0, ly), Vector2(left_page.end.x - 6.0, ly), Color(0.55, 0.66, 0.76, 0.55 * alpha), 1.0)
+		canvas.draw_line(Vector2(right_page.position.x + 6.0, ly), Vector2(right_page.end.x - 6.0, ly), Color(0.55, 0.66, 0.76, 0.55 * alpha), 1.0)
+		if li < 4:
+			canvas.draw_line(Vector2(left_page.position.x + 10.0, ly - 4.0), Vector2(left_page.end.x - 16.0, ly - 4.0), Color(0.20, 0.22, 0.26, 0.65 * alpha), 1.3)
+
+	# 右页醒目的蓝黑印章框："2023-08-17 出省"
+	var stamp := Rect2(right_page.position.x + 7.0, right_page.position.y + 14.0, 83.0, 38.0)
+	canvas.draw_rect(stamp, Color(0.20, 0.30, 0.46, 0.10 * alpha))
+	canvas.draw_rect(stamp, Color(0.21, 0.32, 0.50, 0.88 * alpha), false, 1.5)
+	if font != null:
+		canvas.draw_string(font, stamp.position + Vector2(6.0, 16.0), "2023-08-17", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.18, 0.28, 0.45, alpha))
+		canvas.draw_string(font, stamp.position + Vector2(24.0, 32.0), "出  省", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.68, 0.22, 0.20, alpha))
+
+	# 右侧滑出的红章退票存根一角
+	var slide_t: float = UiChrome.ease_out_cubic(clampf(open_t / 0.55, 0.0, 1.0))
+	var slip_pos := Vector2(x0 + 206.0 + lerpf(-24.0, 6.0, slide_t), y0 + 38.0 + lerpf(-4.0, 4.0, slide_t))
+	var slip := Rect2(slip_pos.x, slip_pos.y, 88.0, 56.0)
+	canvas.draw_rect(Rect2(slip.position + Vector2(2.0, 3.0), slip.size), Color(0.03, 0.03, 0.04, 0.45 * alpha))
+	canvas.draw_rect(slip, Color(0.96, 0.90, 0.84, alpha))
+	canvas.draw_rect(slip, Color(0.75, 0.26, 0.24, 0.85 * alpha), false, 1.4)
+	canvas.draw_line(slip.position + Vector2(6.0, 16.0), slip.position + Vector2(82.0, 16.0), Color(0.75, 0.26, 0.24, 0.65 * alpha), 1.2)
+	var seal_c := slip.position + Vector2(60.0, 36.0)
+	var seal_pulse: float = 0.82 + 0.18 * sin(elapsed * 3.5)
+	canvas.draw_arc(seal_c, 11.5, 0.0, TAU, 18, Color(0.78, 0.22, 0.20, seal_pulse * alpha), 1.6, true)
+	if font != null:
+		canvas.draw_string(font, slip.position + Vector2(8.0, 13.0), "退票存根", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.74, 0.22, 0.20, alpha))
+		canvas.draw_string(font, slip.position + Vector2(8.0, 34.0), "08-17", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.24, 0.18, 0.16, alpha))
+		canvas.draw_string(font, seal_c + Vector2(-7.0, 4.0), "退", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.78, 0.22, 0.20, seal_pulse * alpha))

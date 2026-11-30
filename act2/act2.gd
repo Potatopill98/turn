@@ -8,6 +8,7 @@ extends Node2D
 const ProceduralArt = preload("res://world/prologue_procedural_art.gd")
 const AnimFx = preload("res://world/anim_fx.gd")
 const Styles = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Act2Data = preload("res://act2/act2_data.gd")
 const Act2Art = preload("res://act2/act2_art.gd")
 const LogbookViewer = preload("res://act2/viewer_logbook.gd")
@@ -74,6 +75,7 @@ var zhou_action: String = "crouch_parts"
 var zhou_arm_lift: float = 0.0
 var zhou_turn_away: float = 0.0
 var zhou_turn_away_timer: float = 0.0
+var zhou_reveal_t: float = 1.0
 var zhou_ritual_clock: float = 0.0
 var zhou_ritual_step: int = 0
 var zhou_patrol_idx: int = 0
@@ -92,6 +94,16 @@ var dialogue_clock: float = 0.0
 var dialogue_done := Callable()
 var _dialogue_line_idx: int = 0
 var _dialogue_hooks: Dictionary = {}
+var _dialogue_open_t: float = 1.0
+var _dialogue_zoom: float = 1.0
+var _curtain_tag: String = ""
+var _curtain_title: String = ""
+var _curtain_sub: String = ""
+var _curtain_age: float = 99.0
+var _pip_mode: String = ""
+var _pip_t: float = 0.0
+var _last_obj_text: String = ""
+var _obj_pulse_t: float = 0.0
 var choice_active: bool = false
 var choice_prompt: String = ""
 var choice_options: Array = []
@@ -291,6 +303,10 @@ func _refresh_hud() -> void:
 
 
 func _apply_saved_state(saved: Dictionary) -> void:
+	_pip_mode = ""
+	_pip_t = 0.0
+	_curtain_age = 99.0
+	_dialogue_zoom = 1.0
 	stage = str(saved.get("stage", Act2Data.STAGE_B01_DAY))
 	time_mode = str(saved.get("time_mode", "day"))
 	lit_mask = int(saved.get("lit_mask", 0))
@@ -373,6 +389,7 @@ func announce(msg: String) -> void:
 func speak(lines: Array, on_done := Callable(), line_hooks: Dictionary = {}) -> void:
 	dialogue = lines.duplicate(true)
 	dialogue_clock = 0.0
+	_dialogue_open_t = 0.0
 	dialogue_done = on_done
 	_dialogue_line_idx = 0
 	_dialogue_hooks = line_hooks.duplicate()
@@ -418,6 +435,16 @@ func present_choices(prompt: String, options: Array) -> void:
 	border.size = Vector2(620.0, 2.0)
 	_choice_root.add_child(border)
 
+	var card_rect := Rect2(170.0, box_y, 620.0, box_h)
+	var flourish_ctrl := Control.new()
+	flourish_ctrl.size = Vector2(960.0, 600.0)
+	flourish_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flourish_ctrl.draw.connect(func() -> void:
+		flourish_ctrl.draw_rect(card_rect, Color(GOLD_DIM, 0.36), false, 1.0)
+		UiChrome.draw_corner_flourishes(flourish_ctrl, card_rect, GOLD, 10.0, 1.8)
+	)
+	_choice_root.add_child(flourish_ctrl)
+
 	var header := Styles.make_label(prompt, 16, GOLD, 560.0)
 	header.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	header.position = Vector2(200.0, box_y + 22.0)
@@ -438,6 +465,7 @@ func present_choices(prompt: String, options: Array) -> void:
 		choice_buttons.append(btn)
 
 	_choice_layer.visible = true
+	UiChrome.animate_modal_open(_choice_root)
 	if not choice_buttons.is_empty():
 		choice_buttons[0].grab_focus()
 
@@ -447,6 +475,13 @@ func _close_choices() -> void:
 	_choice_layer.visible = false
 	choice_options.clear()
 	choice_buttons.clear()
+
+
+func _trigger_curtain(tag: String, title_text: String, sub: String = "") -> void:
+	_curtain_tag = tag
+	_curtain_title = title_text
+	_curtain_sub = sub
+	_curtain_age = 0.0
 
 
 # ------------------------------------------------------------------ 阶段入口与流转
@@ -459,6 +494,7 @@ func _enter_b01_daytime() -> void:
 	direction = 2
 	zhou_pos = Vector2(360.0, 290.0)
 	zhou_action = "crouch_parts"
+	_trigger_curtain("第 二 幕", "白昼与提灯人", "午后路过生锈的旧游乐场")
 	# 远景轻微推近，将秋千、路灯与蹲着的老周一同框进画面
 	arrival_zoom = 0.92
 	var ztw := create_tween()
@@ -514,6 +550,7 @@ func _enter_b02_night_playground() -> void:
 	zhou_patrol_idx = 1
 	zhou_pos = ZHOU_PATROL_WAYPOINTS[1]
 	zhou_action = "touch_swing"
+	_trigger_curtain("第二幕 · 暗夜", "提灯夜巡", "黑夜里准时响起的金属工具声")
 	travel(1, Vector2(158.0, 392.0), "door_close")
 	announce("游乐场漆黑一片，远处只有一点暖黄提灯光。可在墙后或围栏边观察老周。")
 
@@ -545,6 +582,10 @@ func jump_to_stage_for_test(target_stage: String) -> void:
 	_close_active_overlay()
 	_close_choices()
 	dialogue.clear()
+	_pip_mode = ""
+	_pip_t = 0.0
+	_curtain_age = 99.0
+	_dialogue_zoom = 1.0
 	ambient_player.stop()
 	dusk_transition_t = 0.0
 	bed_sway_weight = 1.0 if target_stage == Act2Data.STAGE_B02_BEDROOM else 0.0
@@ -802,6 +843,8 @@ func interact(id: String) -> void:
 		# B02 卧室闻声 & 夜间双路线观察
 		"window":
 			window_glint_t = 1.0
+			_pip_mode = "bedroom_lantern"
+			_pip_t = 0.0
 			_play_sfx("metal_clink", -15.0, 1.04)
 			speak([
 				["旁白", "贴近玻璃往老街尽头望去，游乐场漆黑的铁围栏里浮着一点提灯黄光。"],
@@ -813,17 +856,23 @@ func interact(id: String) -> void:
 			route_a_peek = true
 			route_a_pip_active = true
 			route_a_pip_t = 0.0
+			_pip_mode = ""
+			_pip_t = 0.0
+			zhou_reveal_t = 0.0
 			TurnState.set_flag(Act2Data.FLAG_NIGHT_ROUTE_A, true)
 			_play_sfx("metal_clink", -17.0, 0.95)
 			speak(Act2Data.DLG_B02_ROUTE_A, _on_route_a_done)
 		"route_b":
 			route_b_peek = true
 			route_b_focus_active = true
+			zhou_reveal_t = 0.0
 			TurnState.set_flag(Act2Data.FLAG_NIGHT_ROUTE_B, true)
 			_play_sfx("wrench_turn", -17.0, 1.0)
 			speak(Act2Data.DLG_B02_ROUTE_B, _on_route_b_done)
 		"follow_swing":
 			TurnState.set_flag(Act2Data.FLAG_FOLLOW_SWING, true)
+			_pip_mode = "swing_chain"
+			_pip_t = 0.0
 			zhou_pos = Vector2(630.0, 278.0)
 			zhou_action = "touch_swing"
 			_play_sfx("swing_creak", -15.0, 0.96)
@@ -839,6 +888,8 @@ func interact(id: String) -> void:
 			speak(Act2Data.DLG_B02_FOLLOW_RITUAL)
 		"follow_write":
 			TurnState.set_flag(Act2Data.FLAG_FOLLOW_WRITE, true)
+			_pip_mode = "zhou_log_pen"
+			_pip_t = 0.0
 			zhou_pos = Vector2(920.0, 232.0)
 			zhou_action = "write_log"
 			_play_sfx("page", -15.0, 0.94)
@@ -907,6 +958,7 @@ func _attach_overlay(ctrl: Control) -> void:
 	_close_active_overlay()
 	active_overlay = ctrl
 	_overlay_layer.add_child(ctrl)
+	UiChrome.animate_modal_open(ctrl)
 
 
 func _open_logbook_smart() -> void:
@@ -978,6 +1030,7 @@ func _on_circuit_solved() -> void:
 	zhou_pos = Vector2(626.0, 326.0)
 	zhou_action = "look_up"
 	_close_active_overlay()
+	_trigger_curtain("第二幕 · 通电", "四盏街灯依次亮起", "光亮照进工具棚与歪角边缘")
 	_play_sfx("lamp_hum", -11.0, 1.0)
 	_sync_ambient_audio()
 	_refresh_hud()
@@ -1084,6 +1137,8 @@ func _start_b05_empty_hold(res: Dictionary) -> void:
 	b05_empty_hold_t = 0.0
 	b05_empty_hold_duration = 0.85
 	b05_pending_ending = res
+	_pip_mode = ""
+	_pip_t = 0.0
 	dialogue = [["", ""]]
 	dialogue_clock = 0.0
 	dialogue_done = Callable()
@@ -1155,6 +1210,19 @@ func _show_act2_ending(res: Dictionary) -> void:
 	card_top.size = Vector2(680.0, 2.0)
 	panel.add_child(card_top)
 
+	var ending_flourish := Control.new()
+	ending_flourish.size = Vector2(960.0, 600.0)
+	ending_flourish.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ending_flourish.draw.connect(func() -> void:
+		var outer_r := Rect2(106.0, 62.0, 748.0, 434.0)
+		var inner_card := Rect2(140.0, 198.0, 680.0, 152.0)
+		ending_flourish.draw_rect(outer_r, Color(GOLD_DIM, 0.28), false, 1.0)
+		UiChrome.draw_corner_flourishes(ending_flourish, outer_r, Color(GOLD_DIM, 0.72), 12.0, 1.6)
+		ending_flourish.draw_rect(inner_card, Color(GOLD_DIM, 0.35), false, 1.0)
+		UiChrome.draw_corner_flourishes(ending_flourish, inner_card, GOLD, 9.0, 1.8)
+	)
+	panel.add_child(ending_flourish)
+
 	var body_txt := str(res.get("epilogue_text", ""))
 	var body_lbl := Styles.make_label(body_txt, 16, PAPER, 620.0, HORIZONTAL_ALIGNMENT_CENTER)
 	body_lbl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
@@ -1162,17 +1230,25 @@ func _show_act2_ending(res: Dictionary) -> void:
 	panel.add_child(body_lbl)
 	body_lbl.size = Vector2(620.0, 108.0)
 
-	var next_lbl := Styles.make_label("天亮后回老宅收拾旧物 · 下一幕预告：C01 送修录音机（第三幕 · 吴长庚线）", 14, Color(PAPER, 0.78), 640.0, HORIZONTAL_ALIGNMENT_CENTER)
-	next_lbl.position = Vector2(160.0, 374.0)
+	var next_lbl := Styles.make_label("天亮后回老宅收拾旧物 · 第三幕：C01 街尾修理店（吴长庚与唐棠）", 14, Color(PAPER, 0.80), 640.0, HORIZONTAL_ALIGNMENT_CENTER)
+	next_lbl.position = Vector2(160.0, 368.0)
 	panel.add_child(next_lbl)
 
+	var next_btn := Styles.make_button("进入第三幕", 16, 200.0, 44.0)
+	next_btn.position = Vector2(266.0, 424.0)
+	next_btn.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://act3/act3.tscn")
+	)
+	panel.add_child(next_btn)
+
 	var back := Styles.make_button("回到标题", 16, 200.0, 44.0)
-	back.position = Vector2(380.0, 434.0)
+	back.position = Vector2(494.0, 424.0)
 	back.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://title/title.tscn")
 	)
 	panel.add_child(back)
-	back.grab_focus()
+	next_btn.grab_focus()
+	UiChrome.animate_modal_open(panel, 0.22)
 
 
 # ------------------------------------------------------------------ 物理移动、巡逻与按键
@@ -1216,8 +1292,31 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	elapsed += delta
 	dialogue_clock += delta * 36.0
+	if not dialogue.is_empty() and not str(dialogue[0][1]).is_empty():
+		_dialogue_open_t = minf(1.0, _dialogue_open_t + delta * 6.5)
+	else:
+		_dialogue_open_t = 0.0
+	_obj_pulse_t = maxf(0.0, _obj_pulse_t - delta * 1.6)
+	var cur_obj: String = objective()
+	if cur_obj != _last_obj_text:
+		_last_obj_text = cur_obj
+		_obj_pulse_t = 1.0
 	toast_time = maxf(0.0, toast_time - delta)
 	window_glint_t = maxf(0.0, window_glint_t - delta * 2.4)
+	if _curtain_age < 10.0:
+		_curtain_age += delta
+
+	if dialogue.is_empty() or b05_empty_hold_active:
+		_pip_mode = ""
+		_pip_t = 0.0
+	elif not _pip_mode.is_empty():
+		_pip_t += delta
+
+	var has_active_dlg: bool = not dialogue.is_empty() and not b05_empty_hold_active
+	var zoom_target: float = 1.028 if has_active_dlg else 1.0
+	_dialogue_zoom = lerpf(_dialogue_zoom, zoom_target, 1.0 - exp(-7.5 * delta))
+	if not has_active_dlg and absf(_dialogue_zoom - 1.0) < 0.0015:
+		_dialogue_zoom = 1.0
 
 	# B05 终句后 0.85s 静默空镜定格计时
 	if b05_empty_hold_active:
@@ -1263,9 +1362,11 @@ func _process(delta: float) -> void:
 	else:
 		bed_sway_weight = 0.0
 
-	# Route A 手电画中画计时 / Route B 焦点镜平滑缓入缓出
+	# Route A 手电画中画计时 / Route B 焦点镜平滑缓入缓出 / 夜色老周起身显现
 	if route_a_pip_active:
 		route_a_pip_t += delta
+	if zhou_reveal_t < 1.0:
+		zhou_reveal_t = minf(1.0, zhou_reveal_t + delta * 0.90)
 	route_b_focus = lerpf(route_b_focus, 1.0 if route_b_focus_active else 0.0, 1.0 - exp(-5.0 * delta))
 	if not route_b_focus_active and route_b_focus < 0.004:
 		route_b_focus = 0.0
@@ -1339,7 +1440,7 @@ func _process(delta: float) -> void:
 
 
 func _current_world_zoom() -> float:
-	var z: float = arrival_zoom * lerpf(1.0, 1.15, route_b_focus)
+	var z: float = arrival_zoom * lerpf(1.0, 1.15, route_b_focus) * _dialogue_zoom
 	if b05_empty_hold_active:
 		var hp: float = clampf(b05_empty_hold_t / b05_empty_hold_duration, 0.0, 1.0)
 		if time_mode == "ending_b_focus":
@@ -1416,12 +1517,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				dialogue_clock = 0.0
 				_dialogue_line_idx += 1
 				if not dialogue.is_empty():
+					_dialogue_open_t = 0.55
 					_fire_dialogue_hook(_dialogue_line_idx)
-				elif dialogue_done.is_valid():
-					var cb := dialogue_done
-					dialogue_done = Callable()
-					_dialogue_hooks.clear()
-					cb.call()
+				else:
+					_pip_mode = ""
+					_pip_t = 0.0
+					if dialogue_done.is_valid():
+						var cb := dialogue_done
+						dialogue_done = Callable()
+						_dialogue_hooks.clear()
+						cb.call()
 			get_viewport().set_input_as_handled()
 		return
 
@@ -1469,6 +1574,8 @@ func _draw_world() -> void:
 			"zhou_action": zhou_action,
 			"zhou_arm_lift": zhou_arm_lift,
 			"zhou_turn_away": zhou_turn_away,
+			"zhou_reveal_t": zhou_reveal_t,
+			"mouth_flashlight": time_mode == "night" and (route_a_pip_active or zhou_action == "crouch_parts"),
 			"zhou_ritual_step": zhou_ritual_step,
 			"zhou_visible": true,
 			"shed_mirrors_taken": TurnState.has_flag(Act2Data.FLAG_MIRRORS_TAKEN),
@@ -1486,7 +1593,24 @@ func _draw_world() -> void:
 			"show_npcs": stage in [Act2Data.STAGE_B01_DAY, Act2Data.STAGE_B02_NIGHT_OBSERVE, Act2Data.STAGE_B03_CIRCUIT],
 		})
 
+	_draw_active_speaker_halo()
+
 	ProceduralArt.draw_player(world, font, player, direction, 96.0, walk_distance, moving, false, false, false)
+
+
+func _draw_active_speaker_halo() -> void:
+	if dialogue.is_empty() or b05_empty_hold_active:
+		return
+	var row: Array = dialogue[0] as Array
+	if row.is_empty():
+		return
+	var spk: String = str(row[0]).strip_edges()
+	if spk.is_empty() or spk == "旁白":
+		return
+	if spk == "我" or spk.begins_with("我") or spk == "主角":
+		UiChrome.draw_speaker_halo(world, player, elapsed, UiChrome.SAGE)
+	elif spk == "老周" and area == 1:
+		UiChrome.draw_speaker_halo(world, zhou_pos, elapsed, UiChrome.GOLD)
 
 
 func _draw() -> void:
@@ -1506,52 +1630,43 @@ func _draw() -> void:
 			draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.035, 0.045, 0.05, end_fade))
 		return
 
-	# 底栏 (540..600)
-	draw_rect(Rect2(0.0, 540.0, 960.0, 60.0), INK)
-	draw_line(Vector2(0.0, 540.0), Vector2(960.0, 540.0), Color(GOLD_DIM, 0.45), 1.0)
-	draw_string(font, Vector2(22.0, 567.0), "目标：" + objective(), HORIZONTAL_ALIGNMENT_LEFT, 720.0, 16, PAPER)
-	draw_string(font, Vector2(22.0, 589.0), "WASD / 方向键移动    Shift 快走    E 互动    I 手记", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#bed0c4"))
+	if not dialogue.is_empty() and not b05_empty_hold_active:
+		UiChrome.draw_dialogue_cinematic_bars(self, _dialogue_open_t)
+
+	var pts: Dictionary = current_points()
+	var id: String = ""
+	var nearby_tip: String = ""
+	var has_dlg: bool = not dialogue.is_empty() and not str(dialogue[0][1]).is_empty()
+	if not has_dlg and not switching and active_overlay == null and not choice_active:
+		id = nearby()
+		if not id.is_empty() and pts.has(id):
+			nearby_tip = str(pts[id][1])
+	var controls_arr: Array = [["WASD", "移动"], ["Shift", "快走"], ["E", "互动"], ["I", "手记"]]
+	UiChrome.draw_bottom_hud(self, font, objective(), controls_arr, nearby_tip, elapsed, _obj_pulse_t)
 
 	# Route A（墙后偷看）期间渲染手电光束画中画特写卡（y=68..226，绝不遮挡对话与 HUD）
 	if route_a_pip_active:
 		Act2Art.draw_route_a_flashlight_pip(self, font, elapsed, route_a_pip_t)
+	elif not dialogue.is_empty() and not b05_empty_hold_active and not _pip_mode.is_empty():
+		Act2Art.draw_act2_pip(self, font, _pip_mode, _pip_t, elapsed)
 
-	if not dialogue.is_empty() and not str(dialogue[0][1]).is_empty():
-		draw_rect(Rect2(48.0, 422.0, 864.0, 112.0), Color(INK, 0.96))
-		draw_rect(Rect2(48.0, 422.0, 864.0, 112.0), Color(GOLD, 0.50), false, 1.5)
-		draw_string(font, Vector2(72.0, 448.0), str(dialogue[0][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GOLD)
-		var shown := str(dialogue[0][1]).left(int(dialogue_clock))
-		var wrap_flags := TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND
-		draw_multiline_string(font, Vector2(72.0, 474.0), shown, HORIZONTAL_ALIGNMENT_LEFT, 816.0, 17, 3, PAPER, wrap_flags)
-		draw_string(font, Vector2(760.0, 524.0), "E / 空格 继续", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GOLD_DIM)
+	var curtain_vis: bool = _curtain_age < 2.8 and not _curtain_title.is_empty() and not b05_empty_hold_active and not route_a_pip_active and _pip_mode.is_empty() and stage != Act2Data.STAGE_B05_DONE
+	if curtain_vis:
+		UiChrome.draw_chapter_curtain(self, font, _curtain_tag, _curtain_title, _curtain_sub, _curtain_age)
+
+	if has_dlg:
+		UiChrome.draw_dialogue_box(self, font, str(dialogue[0][0]), str(dialogue[0][1]), int(dialogue_clock), dialogue.size(), elapsed, _dialogue_open_t)
 	elif not switching and active_overlay == null and not choice_active:
 		var total_zoom: float = _current_world_zoom()
-		var id := nearby()
-		var pts := current_points()
-		var guide := _current_guide_id()
+		var guide: String = _current_guide_id()
 		if not guide.is_empty() and guide != id and pts.has(guide):
-			var gp: Vector2 = world.position + (pts[guide][0] as Vector2) * total_zoom
-			if gp.x >= 16.0 and gp.x <= 944.0 and gp.y >= 54.0 and gp.y <= 532.0:
-				var bob := sin(elapsed * 4.5) * 3.0
-				draw_colored_polygon(PackedVector2Array([
-					gp + Vector2(-7.0, -18.0 + bob), gp + Vector2(7.0, -18.0 + bob), gp + Vector2(0.0, -8.0 + bob)
-				]), GOLD)
-		if not id.is_empty():
-			var tip := "[E]  " + str(pts[id][1])
-			var pt: Vector2 = world.position + (pts[id][0] as Vector2) * total_zoom
-			var w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0
-			var x := clampf(pt.x - w * 0.5, 12.0, 948.0 - w)
-			var y := clampf(pt.y + 14.0, 62.0, 502.0)
-			draw_rect(Rect2(x, y, w, 28.0), Color(INK, 0.94))
-			draw_rect(Rect2(x, y, w, 28.0), Color(GOLD, 0.72), false, 1.2)
-			draw_string(font, Vector2(x + 12.0, y + 20.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
-			var bar_w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			draw_string(font, Vector2(938.0 - bar_w, 570.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
-		if toast_time > 0.0:
-			var tw := font.get_string_size(toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 32.0
-			draw_rect(Rect2((960.0 - tw) * 0.5, 48.0, tw, 28.0), Color(INK, 0.94))
-			draw_rect(Rect2((960.0 - tw) * 0.5, 48.0, tw, 28.0), Color(GOLD_DIM, 0.72), false, 1.0)
-			draw_string(font, Vector2((960.0 - tw) * 0.5 + 16.0, 67.0), toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+			var guide_screen_pt: Vector2 = world.position + (pts[guide][0] as Vector2) * total_zoom
+			UiChrome.draw_guide_marker(self, guide_screen_pt, elapsed)
+		if not id.is_empty() and pts.has(id):
+			var interact_screen_pt: Vector2 = world.position + (pts[id][0] as Vector2) * total_zoom
+			UiChrome.draw_interact_prompt(self, font, interact_screen_pt, str(pts[id][1]), elapsed)
+		if toast_time > 0.0 and not curtain_vis:
+			UiChrome.draw_toast(self, font, toast, toast_time, 4.2, elapsed)
 
 	if fade > 0.0:
 		draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.035, 0.045, 0.05, fade))

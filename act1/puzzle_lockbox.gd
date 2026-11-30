@@ -8,6 +8,7 @@ signal closed
 signal inspect_item_requested(item_kind: String) # "savings" / "training" / "ticket"
 
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Act1Data = preload("res://act1/act1_data.gd")
 
 var font: Font
@@ -22,6 +23,7 @@ var feedback: String = "拨动六位密码盘开盒：前四格“她”（月�
 var wrong_hint_active: bool = false
 
 var _dial_labels: Array[Label] = []
+var _dial_bevel_overlay: Control
 var _unlock_btn: Button
 var _close_btn: Button
 var _open_tray: Control
@@ -83,6 +85,12 @@ func _build_ui() -> void:
 		down.position = Vector2(gx, 260.0)
 		down.pressed.connect(_step_digit.bind(i, -1))
 		add_child(down)
+
+	_dial_bevel_overlay = Control.new()
+	_dial_bevel_overlay.size = Vector2(960.0, 600.0)
+	_dial_bevel_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dial_bevel_overlay.draw.connect(_draw_dial_slot_bevels)
+	add_child(_dial_bevel_overlay)
 
 	_unlock_btn = ThemeKit.make_button("按下锁扣开盒 [Enter]", 15, 198.0, 44.0)
 	_unlock_btn.position = Vector2(692.0, 204.0)
@@ -195,6 +203,9 @@ func _sync_state() -> void:
 		if child is Button and child != _close_btn and child != _unlock_btn:
 			child.visible = not box_open
 	_unlock_btn.visible = not box_open
+	if _dial_bevel_overlay != null:
+		_dial_bevel_overlay.visible = not box_open
+		_dial_bevel_overlay.queue_redraw()
 	_open_tray.visible = box_open
 	_open_tray.modulate.a = 1.0 if (not box_open or open_anim >= 1.0) else clampf(0.25 + open_anim * 0.75, 0.0, 1.0)
 	queue_redraw()
@@ -244,26 +255,63 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _draw_dial_slot_bevels() -> void:
+	if _dial_bevel_overlay == null or box_open:
+		return
+	for i: int in range(6):
+		var gx: float = 100.0 + float(i) * 84.0 + (46.0 if i >= 4 else 0.0)
+		var is_foc: bool = (i == focused_slot)
+		var bezel := Rect2(gx - 3.0, 197.0, 68.0, 62.0)
+		# 下沉铜铁槽口阴影边与底缘受光高光
+		_dial_bevel_overlay.draw_line(bezel.position, Vector2(bezel.end.x, bezel.position.y), Color(0.03, 0.04, 0.05, 0.72), 2.0)
+		_dial_bevel_overlay.draw_line(bezel.position, Vector2(bezel.position.x, bezel.end.y), Color(0.04, 0.05, 0.06, 0.55), 1.6)
+		_dial_bevel_overlay.draw_line(Vector2(bezel.position.x, bezel.end.y), bezel.end, Color(ThemeKit.GOLD_DIM, 0.55), 1.5)
+		_dial_bevel_overlay.draw_line(Vector2(bezel.end.x, bezel.position.y), bezel.end, Color(ThemeKit.GOLD_DIM, 0.42), 1.4)
+		# 滚轮上下弧面渐变压暗与镜面细高光条
+		_dial_bevel_overlay.draw_rect(Rect2(gx + 2.0, 201.0, 58.0, 7.0), Color(0.03, 0.04, 0.05, 0.36))
+		_dial_bevel_overlay.draw_rect(Rect2(gx + 2.0, 248.0, 58.0, 7.0), Color(0.03, 0.04, 0.05, 0.38))
+		_dial_bevel_overlay.draw_rect(Rect2(gx + 4.0, 211.0, 54.0, 3.0), Color(1.0, 0.96, 0.84, 0.11 if is_foc else 0.07))
+		# 两侧滚花齿纹刻度
+		for ky: int in range(207, 252, 8):
+			var tick_y: float = float(ky)
+			var tick_col: Color = Color(ThemeKit.GOLD, 0.48) if is_foc else Color(ThemeKit.GOLD_DIM, 0.28)
+			_dial_bevel_overlay.draw_line(Vector2(gx + 2.0, tick_y), Vector2(gx + 6.5, tick_y), tick_col, 1.1)
+			_dial_bevel_overlay.draw_line(Vector2(gx + 55.5, tick_y), Vector2(gx + 60.0, tick_y), tick_col, 1.1)
+		if is_foc:
+			_dial_bevel_overlay.draw_rect(bezel, ThemeKit.GOLD, false, 2.0)
+			UiChrome.draw_corner_flourishes(_dial_bevel_overlay, bezel.grow(2.0), Color("#f7dca8"), 6.5, 1.6)
+
+
 func _draw() -> void:
+	if _dial_bevel_overlay != null and _dial_bevel_overlay.visible:
+		_dial_bevel_overlay.queue_redraw()
+	var outer_card := Rect2(44.0, 22.0, 872.0, 554.0)
 	draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.03, 0.04, 0.05, 0.88))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 554.0), Color("#242c30"))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 554.0), ThemeKit.GOLD if box_open else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_card, Color("#242c30"))
+	draw_rect(outer_card, ThemeKit.GOLD if box_open else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_card.grow(-5.0), Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, outer_card, ThemeKit.GOLD, 12.0, 2.0)
 
 	draw_string(font, Vector2(68.0, 56.0), "床头柜铁盒 · 六位密码锁", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, ThemeKit.GOLD)
 	draw_string(font, Vector2(68.0, 82.0), feedback, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e88c7d") if wrong_hint_active else ThemeKit.PAPER)
 
 	if not box_open:
 		# “她” 4位框 & “我” 2位框
-		draw_rect(Rect2(84.0, 114.0, 356.0, 196.0), Color("#1b2226"))
-		draw_rect(Rect2(84.0, 114.0, 356.0, 196.0), ThemeKit.GOLD_DIM, false, 1.4)
+		var group_her := Rect2(84.0, 114.0, 356.0, 196.0)
+		draw_rect(group_her, Color("#1b2226"))
+		draw_rect(group_her, ThemeKit.GOLD_DIM, false, 1.4)
+		UiChrome.draw_corner_flourishes(self, group_her, Color(ThemeKit.GOLD, 0.65), 8.0, 1.4)
 		draw_string(font, Vector2(102.0, 146.0), "「她」（4位：月 / 日）", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ThemeKit.GOLD)
 
-		draw_rect(Rect2(466.0, 114.0, 196.0, 196.0), Color("#1b2226"))
-		draw_rect(Rect2(466.0, 114.0, 196.0, 196.0), ThemeKit.GOLD_DIM, false, 1.4)
+		var group_me := Rect2(466.0, 114.0, 196.0, 196.0)
+		draw_rect(group_me, Color("#1b2226"))
+		draw_rect(group_me, ThemeKit.GOLD_DIM, false, 1.4)
+		UiChrome.draw_corner_flourishes(self, group_me, Color(ThemeKit.GOLD, 0.65), 8.0, 1.4)
 		draw_string(font, Vector2(484.0, 146.0), "「我」（2位：日）", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ThemeKit.GOLD)
 
-		# 当前焦点高亮圈
-		var fx := 100.0 + float(focused_slot) * 84.0 + (46.0 if focused_slot >= 4 else 0.0)
+		# 当前焦点底托柔晕
+		var fx: float = 100.0 + float(focused_slot) * 84.0 + (46.0 if focused_slot >= 4 else 0.0)
+		draw_rect(Rect2(fx - 4.0, 196.0, 70.0, 64.0), Color(ThemeKit.GOLD, 0.14))
 		draw_rect(Rect2(fx - 2.0, 198.0, 66.0, 60.0), ThemeKit.GOLD, false, 2.0)
 	else:
 		# 掀起的铁盒上盖横栏 + 弹开黄铜锁扣

@@ -9,6 +9,7 @@ signal sign_illuminated
 signal closed
 
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 
 const STAGE_RECT := Rect2(72.0, 104.0, 816.0, 372.0)
 const SOURCE_POS := Vector2(116.0, 384.0)
@@ -576,9 +577,12 @@ func _draw() -> void:
 		_draw_silent_flashback_overlay()
 		return
 
+	var outer_frame := Rect2(44.0, 22.0, 872.0, 556.0)
 	draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.02, 0.03, 0.05, 0.92))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 556.0), Color("#171e26"))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 556.0), ThemeKit.GOLD if illuminated_done else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_frame, Color("#171e26"))
+	draw_rect(outer_frame, ThemeKit.GOLD if illuminated_done else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_frame.grow(-5.0), Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, outer_frame, ThemeKit.GOLD, 12.0, 2.0)
 
 	# 顶部标题与当前提示（x=72..750，彻底避开右上角关闭按钮 x=772..896）
 	draw_string(font, Vector2(72.0, 54.0), "游乐场深角 · 路灯借光镜面折射", HORIZONTAL_ALIGNMENT_LEFT, 680.0, 20, ThemeKit.GOLD)
@@ -714,20 +718,27 @@ func _draw_beam_and_dust() -> void:
 		draw_line(p0, p1, Color(1.0, 0.90, 0.54, 0.24 * flicker), 12.0, true)
 		draw_line(p0, p1, Color(1.0, 0.96, 0.78, 0.82 * flicker), 3.6, true)
 
-		# 沿每段光柱缓慢漂浮的细小光尘
+		# 沿每段光柱缓慢漂浮并微光闪烁的金色细小光尘
 		var seg_vec: Vector2 = p1 - p0
 		var seg_len: float = seg_vec.length()
 		if seg_len > 12.0:
 			var perp: Vector2 = Vector2(-seg_vec.y, seg_vec.x).normalized()
-			var mote_count: int = clampi(int(seg_len / 46.0), 2, 11)
+			var mote_count: int = clampi(int(seg_len / 26.0), 3, 16)
 			for mi: int in range(mote_count):
-				var seed_f: float = float(i * 37 + mi * 17)
-				var u: float = fmod(float(mi) / float(mote_count) + _anim_time * (0.045 + 0.015 * float(mi % 3)), 1.0)
-				var drift: float = sin(_anim_time * 1.4 + seed_f) * 8.0
+				var seed_f: float = float(i * 41 + mi * 19)
+				var u: float = fposmod(float(mi) / float(mote_count) + _anim_time * (0.042 + 0.014 * float(mi % 3)), 1.0)
+				var drift: float = sin(_anim_time * (1.25 + 0.22 * float(mi % 3)) + seed_f) * 8.8
 				var mp: Vector2 = p0.lerp(p1, u) + perp * drift
-				var mr: float = 1.6 + 1.1 * sin(_anim_time * 2.3 + seed_f)
-				var ma: float = (0.28 + 0.35 * sin(u * PI)) * flicker
-				draw_circle(mp, mr, Color(1.0, 0.95, 0.74, ma))
+				var shimmer: float = 0.5 + 0.5 * sin(_anim_time * (4.3 + 0.95 * float(mi % 4)) + seed_f * 2.1)
+				var mr: float = 1.15 + 0.95 * shimmer
+				var ma: float = (0.22 + 0.42 * sin(u * PI)) * flicker
+				draw_circle(mp, mr * 2.3, Color(1.0, 0.86, 0.42, ma * 0.30 * (0.55 + 0.45 * shimmer)))
+				draw_circle(mp, mr, Color(1.0, 0.97, 0.80, ma * (0.52 + 0.48 * shimmer)))
+				if shimmer > 0.80:
+					var star_arm: float = mr * 2.1
+					var star_col := Color(1.0, 0.96, 0.78, ma * 0.62 * ((shimmer - 0.80) / 0.20))
+					draw_line(mp + Vector2(-star_arm, 0.0), mp + Vector2(star_arm, 0.0), star_col, 0.9, true)
+					draw_line(mp + Vector2(0.0, -star_arm), mp + Vector2(0.0, star_arm), star_col, 0.9, true)
 
 	# 光束末端反馈：触墙/边框时只产生柔和渐隐光斑（无刺眼火花），触牌时产生暖光铺展
 	var end_pt: Vector2 = beam_points[beam_points.size() - 1]
@@ -846,8 +857,17 @@ func _draw_silent_flashback_overlay() -> void:
 	# 地面剪影与淡淡晨光反光边缘
 	draw_rect(Rect2(0.0, ground_y, 960.0, frame.end.y - ground_y), Color("#38342f", 0.96 * alpha))
 	draw_line(Vector2(0.0, ground_y), Vector2(960.0, ground_y), Color("#d9ceb9", 0.34 * alpha), 1.6)
+	# 极远左背景：静默无面容的老人远远蹲在树丛旁捆硬纸板（无字、无车祸，只作温情呼应）
+	var dist_sil := Color("#3a3530", 0.62 * alpha)
+	var old_pos := Vector2(114.0, ground_y - 2.0)
+	draw_circle(old_pos + Vector2(0.0, -24.0), 7.5, dist_sil)
+	draw_colored_polygon(PackedVector2Array([
+		old_pos + Vector2(-9.0, -18.0), old_pos + Vector2(9.0, -17.0),
+		old_pos + Vector2(10.0, -2.0), old_pos + Vector2(-10.0, -2.0),
+	]), dist_sil)
+	draw_rect(Rect2(old_pos.x + 12.0, old_pos.y - 10.0, 15.0, 10.0), Color("#463f38", 0.64 * alpha))
 
-	# 3) 微风中轻轻摇荡的空秋千架与分段摆动铁链
+	# 3) 微风中轻轻摇荡的空秋千架与分段摆动铁链 + 横梁链扣处丝丝松动螺丝微光
 	var sw_x: float = 256.0
 	var sw_top_y: float = sky_top + 66.0
 	var sil_col := Color("#2a2724", 0.88 * alpha)
@@ -856,6 +876,7 @@ func _draw_silent_flashback_overlay() -> void:
 	draw_line(Vector2(sw_x + 148.0, ground_y + 2.0), Vector2(sw_x + 90.0, sw_top_y), sil_col, 6.5, true)
 	draw_line(Vector2(sw_x + 116.0, ground_y + 2.0), Vector2(sw_x + 90.0, sw_top_y), Color("#34302b", 0.72 * alpha), 4.5, true)
 	draw_line(Vector2(sw_x - 30.0, sw_top_y), Vector2(sw_x + 104.0, sw_top_y), sil_col, 7.0, true)
+	draw_circle(Vector2(sw_x + 12.0, sw_top_y + 2.0), 2.3, Color("#f2e4c4", (0.55 + 0.35 * sin(p * 18.0)) * alpha))
 
 	# 两条空秋千微风错相轻轻摆动（含细小链节与微倾木板）
 	var breeze_a: float = sin(p * PI * 2.4 + 0.35) * 18.0

@@ -6,6 +6,7 @@ extends Node2D
 const ProceduralArt = preload("res://world/prologue_procedural_art.gd")
 const AnimFx = preload("res://world/anim_fx.gd")
 const Styles = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Act1Data = preload("res://act1/act1_data.gd")
 const Act1Art = preload("res://act1/act1_art.gd")
 const SignupPuzzle = preload("res://act1/puzzle_signup_form.gd")
@@ -86,6 +87,8 @@ var dream_flashback := ""
 var dream_title_timer := 0.0
 var dream_title_stage: int = 0
 var dream_bang_ripple_t := 1.0
+var voice_lamp_stomp_t := 0.0
+var dream_corridor_t := 0.0
 var mailbox_fold_t := 0.0
 var curtain_open := 0.0
 var xiaoman_holding_letter := false
@@ -99,6 +102,17 @@ var dialogue_clock := 0.0
 var dialogue_done := Callable()
 var _dialogue_line_idx: int = 0
 var _dialogue_hooks: Dictionary = {} # {line_idx: Callable}
+var _dialogue_open_t: float = 1.0
+var _dialogue_zoom: float = 1.0
+var _shake_t: float = 0.0
+var _curtain_tag: String = ""
+var _curtain_title: String = ""
+var _curtain_sub: String = ""
+var _curtain_age: float = 99.0
+var _pip_mode: String = ""
+var _pip_t: float = 0.0
+var _last_obj_text: String = ""
+var _obj_pulse_t: float = 0.0
 var choice_active := false
 var choice_prompt := ""
 var choice_options: Array = [] # [{"text": String, "cb": Callable}]
@@ -335,6 +349,11 @@ func _apply_saved_state(saved: Dictionary) -> void:
 	xiaoman_holding_letter = false
 	morning_bridge_t = 0.0
 	_opening_fade_warm = false
+	_dialogue_zoom = 1.0
+	_shake_t = 0.0
+	_curtain_age = 99.0
+	_pip_mode = ""
+	_pip_t = 0.0
 	var dv: Variant = saved.get("dream_visited", {})
 	if dv is Dictionary:
 		dream_visited = (dv as Dictionary).duplicate()
@@ -371,8 +390,15 @@ func _autosave() -> void:
 func _play_pickup_fly(short_tag: String, world_pos: Vector2) -> void:
 	if fx == null or _journal_btn == null:
 		return
-	var from_screen := world.position + world_pos
+	var from_screen: Vector2 = world.position + world_pos * _dialogue_zoom
 	fx.play_pickup(from_screen, short_tag, _journal_btn, Callable())
+
+
+func _trigger_curtain(tag: String, title: String, sub: String) -> void:
+	_curtain_tag = tag
+	_curtain_title = title
+	_curtain_sub = sub
+	_curtain_age = 0.0
 
 
 func _open_quick_map() -> void:
@@ -451,6 +477,7 @@ func announce(msg: String) -> void:
 func speak(lines: Array, on_done := Callable(), line_hooks: Dictionary = {}) -> void:
 	dialogue = lines.duplicate(true)
 	dialogue_clock = 0.0
+	_dialogue_open_t = 0.0
 	dialogue_done = on_done
 	_dialogue_line_idx = 0
 	_dialogue_hooks = line_hooks.duplicate()
@@ -494,6 +521,16 @@ func present_choices(prompt: String, options: Array) -> void:
 	border.size = Vector2(600.0, 2.0)
 	_choice_root.add_child(border)
 
+	var card_rect := Rect2(180.0, box_y, 600.0, box_h)
+	var flourish_ctrl := Control.new()
+	flourish_ctrl.size = Vector2(960.0, 600.0)
+	flourish_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flourish_ctrl.draw.connect(func() -> void:
+		flourish_ctrl.draw_rect(card_rect, Color(GOLD_DIM, 0.36), false, 1.0)
+		UiChrome.draw_corner_flourishes(flourish_ctrl, card_rect, GOLD, 10.0, 1.8)
+	)
+	_choice_root.add_child(flourish_ctrl)
+
 	var header := Styles.make_label(prompt, 17, GOLD, 540.0)
 	header.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	header.position = Vector2(210.0, box_y + 22.0)
@@ -514,6 +551,7 @@ func present_choices(prompt: String, options: Array) -> void:
 		choice_buttons.append(btn)
 
 	_choice_layer.visible = true
+	UiChrome.animate_modal_open(_choice_root)
 	if not choice_buttons.is_empty():
 		choice_buttons[0].grab_focus()
 
@@ -530,6 +568,8 @@ func _enter_a01_kitchen() -> void:
 	stage = "A01_kitchen"
 	kitchen_beat = 0
 	kitchen_hair_focus = false
+	_pip_mode = ""
+	_pip_t = 0.0
 	set_area(0, Vector2(316.0, 344.0))
 	direction = 6
 	# 柔和暮色淡入，自然衔接序章黄昏结尾
@@ -538,6 +578,7 @@ func _enter_a01_kitchen() -> void:
 	var entry_tw := create_tween()
 	entry_tw.tween_property(self, "fade", 0.0, 0.24)
 	entry_tw.tween_callback(_clear_opening_fade_warm)
+	_trigger_curtain("第 一 幕", "未寄出的信笺", "傍晚老宅 · 买盐与小卖部的争执")
 	_refresh_hud()
 	var opening_lines: Array = Act1Data.DLG_A01_ENTRY.duplicate(true)
 	var kitchen_start := opening_lines.size()
@@ -553,6 +594,9 @@ func _clear_opening_fade_warm() -> void:
 func _on_a01_cut_to_kitchen() -> void:
 	kitchen_beat = 1
 	kitchen_hair_focus = true
+	_curtain_age = 99.0
+	_pip_mode = "mama_hair"
+	_pip_t = 0.0
 	player = Vector2(496.0, 386.0)
 	direction = 2
 	fade = 0.68
@@ -564,6 +608,8 @@ func _on_a01_cut_to_kitchen() -> void:
 func _on_a01_kitchen_done() -> void:
 	kitchen_beat = 1
 	kitchen_hair_focus = false
+	_pip_mode = ""
+	_pip_t = 0.0
 	announce("从左侧门口下楼去老陈小卖部买盐")
 	_refresh_hud()
 	_autosave()
@@ -573,8 +619,11 @@ func _enter_a03_living() -> void:
 	stage = "A03_investigate"
 	sitting_together = false
 	river_focus = 0.0
+	_pip_mode = ""
+	_pip_t = 0.0
 	ambient_player.stop()
 	set_area(4, Vector2(246.0, 392.0))
+	_trigger_curtain("第一幕 · 调查", "四份旧物与同一天", "客厅 · 书桌 · 父亲房间")
 	_refresh_hud()
 	speak(Act1Data.DLG_A03_INTRO, func() -> void:
 		announce("客厅、书桌与陈守业房间现已自由开放（可按任意顺序调查）")
@@ -591,6 +640,9 @@ func _enter_a04_dream() -> void:
 	dream_title_timer = 2.6
 	dream_bang_ripple_t = 0.0
 	mailbox_fold_t = 0.0
+	_pip_mode = ""
+	_pip_t = 0.0
+	_shake_t = 0.28
 	dream_visited.clear()
 	ambient_player.stop()
 	set_area(7, Vector2(180.0, 390.0))
@@ -601,13 +653,19 @@ func _enter_a04_dream() -> void:
 			["旁白", "夜里刚躺下，耳边先响起今天调准的那一下第三弦清音。"],
 			["旁白", "挂钟滴答渐快，忽然变成三十年前教室里一声重重的拍桌响——你成了二十岁的陈守业。"],
 			["陈守业（梦）", Act1Data.DREAM_SCENES[0]["monologue"]],
-		])
+		], Callable(), {1: _on_dream_desk_bang_line})
 	else:
 		_play_sfx("desk_bang", -11.0, 1.0)
 		speak([
 			["旁白", "床头摊着《出城记》和白天记下的物件。老钟滴答声渐渐混成教室里的拍桌响——你成了二十岁的陈守业。"],
 			["陈守业（梦）", Act1Data.DREAM_SCENES[0]["monologue"]],
 		])
+
+
+func _on_dream_desk_bang_line() -> void:
+	_shake_t = 0.28
+	dream_bang_ripple_t = 0.0
+	_play_sfx("desk_bang", -12.0, 1.0)
 
 
 func _enter_a05_morning() -> void:
@@ -620,7 +678,10 @@ func _enter_a05_morning() -> void:
 	curtain_open = 0.0
 	xiaoman_holding_letter = false
 	morning_bridge_t = 0.0
+	_pip_mode = ""
+	_pip_t = 0.0
 	set_area(3, Vector2(360.0, 412.0))
+	_trigger_curtain("第一幕 · 清晨", "蓝花门帘外的行囊", "说出口，还是替他们留住体面")
 	_refresh_hud()
 	speak([
 		["旁白", "天亮了。清早老街还带着露水，陈小满背着吉他站在小卖部门外，脚边靠着收拾好的行李。"],
@@ -640,6 +701,11 @@ func jump_to_stage_for_test(target_stage: String) -> void:
 	dream_title_timer = 0.0
 	dream_bang_ripple_t = 1.0
 	mailbox_fold_t = 0.0
+	_dialogue_zoom = 1.0
+	_shake_t = 0.0
+	_curtain_age = 99.0
+	_pip_mode = ""
+	_pip_t = 0.0
 	if _ending_layer != null:
 		_ending_layer.queue_free()
 		_ending_layer = null
@@ -650,6 +716,7 @@ func jump_to_stage_for_test(target_stage: String) -> void:
 		"A04_dream":
 			_enter_a04_dream()
 			dialogue.clear()
+			_shake_t = 0.0
 		"A05_ending":
 			Act1Data.restore_overnight_snapshot()
 			stage = "A05_ending"
@@ -697,6 +764,7 @@ func set_area(next_area: int, at: Vector2) -> void:
 func _on_area_entered() -> void:
 	if area == 1 and not voice_lamp_lit:
 		voice_lamp_lit = true
+		voice_lamp_stomp_t = 1.0
 		_play_sfx("tick", -14.0, 1.1)
 		announce("楼道声控灯啪地亮了。沿街往东去老陈小卖部买盐。")
 	_refresh_hud()
@@ -927,6 +995,7 @@ func interact(id: String) -> void:
 		"station_back":
 			travel(4, Vector2(730, 422), "stone")
 		"station_window":
+			_play_sfx("page", -14.0, 0.96)
 			_open_doc("station")
 		"go_home_rest":
 			_prompt_overnight()
@@ -940,6 +1009,7 @@ func interact(id: String) -> void:
 			dream_title_stage = dream_stage
 			dream_title_timer = 2.6
 			dream_bang_ripple_t = 1.0
+			dream_corridor_t = 1.0 if dream_stage == 1 else 0.0
 			mailbox_fold_t = 0.0
 			player = Vector2(180.0, 390.0)
 			_play_sfx("tick", -15.0)
@@ -963,6 +1033,7 @@ func _trigger_shop_slam() -> void:
 	bell_swing = 1.0
 	bottle_t = 0.0
 	chen_picking = false
+	_shake_t = 0.35
 	_play_sfx("door_slam", -9.0, 1.0)
 	_play_sfx("bottle_roll", -13.0, 1.0, footsteps)
 	var hooks := {2: _on_slam_chen_pick, 3: _on_slam_chen_stand}
@@ -1076,6 +1147,8 @@ func _finish_a01_shop(mid_lines: Array) -> void:
 func _run_a02_bridge_talk() -> void:
 	river_focus = 0.0
 	sitting_together = false
+	_pip_mode = ""
+	_pip_t = 0.0
 	speak(Act1Data.DLG_A02_BRIDGE_OPEN, _show_a02_bridge_choices)
 
 
@@ -1268,6 +1341,18 @@ func _finish_act1(res: Dictionary) -> void:
 	bg.size = Vector2(960, 600)
 	panel.add_child(bg)
 
+	var ending_frame := Control.new()
+	ending_frame.size = Vector2(960.0, 600.0)
+	ending_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ending_frame.draw.connect(func() -> void:
+		var card_r := Rect2(132.0, 68.0, 696.0, 434.0)
+		ending_frame.draw_rect(card_r, Color(0.08, 0.11, 0.13, 0.92))
+		ending_frame.draw_rect(card_r, Color(GOLD_DIM, 0.55), false, 1.4)
+		ending_frame.draw_rect(card_r.grow(-6.0), Color(GOLD_DIM, 0.22), false, 1.0)
+		UiChrome.draw_corner_flourishes(ending_frame, card_r, GOLD, 12.0, 1.8)
+	)
+	panel.add_child(ending_frame)
+
 	var top_rule := ColorRect.new()
 	top_rule.color = Color(GOLD_DIM, 0.48)
 	top_rule.position = Vector2(180, 84)
@@ -1322,7 +1407,6 @@ func _finish_act1(res: Dictionary) -> void:
 	var bridge_tw := create_tween()
 	bridge_tw.tween_property(self, "morning_bridge_t", 1.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	bridge_tw.tween_callback(_reveal_ending_panel.bind(panel, focus_target))
-	bridge_tw.tween_property(panel, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _draw_morning_bridge_fx() -> void:
@@ -1345,6 +1429,7 @@ func _draw_morning_bridge_fx() -> void:
 func _reveal_ending_panel(panel: Control, focus_target: Button) -> void:
 	if is_instance_valid(panel):
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		UiChrome.animate_modal_open(panel, 0.24)
 	if is_instance_valid(focus_target):
 		focus_target.grab_focus()
 
@@ -1373,6 +1458,7 @@ func _attach_overlay(ctrl: Control) -> void:
 	_close_active_overlay()
 	active_overlay = ctrl
 	_overlay_layer.add_child(ctrl)
+	UiChrome.animate_modal_open(ctrl)
 
 
 func _on_investigation_updated() -> void:
@@ -1494,11 +1580,24 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	elapsed += delta
 	dialogue_clock += delta * 36.0
+	if not dialogue.is_empty():
+		_dialogue_open_t = minf(1.0, _dialogue_open_t + delta * 6.5)
+	else:
+		_dialogue_open_t = 0.0
+	_obj_pulse_t = maxf(0.0, _obj_pulse_t - delta * 1.6)
+	var cur_obj: String = objective()
+	if cur_obj != _last_obj_text:
+		_last_obj_text = cur_obj
+		_obj_pulse_t = 1.0
 	toast_time = maxf(0.0, toast_time - delta)
 	if dream_title_timer > 0.0:
 		dream_title_timer = maxf(0.0, dream_title_timer - delta)
 	if dream_bang_ripple_t < 1.0:
 		dream_bang_ripple_t = minf(1.0, dream_bang_ripple_t + delta * 0.78)
+	if voice_lamp_stomp_t > 0.0:
+		voice_lamp_stomp_t = maxf(0.0, voice_lamp_stomp_t - delta * 1.35)
+	if dream_corridor_t > 0.0:
+		dream_corridor_t = maxf(0.0, dream_corridor_t - delta * 2.15)
 	if slam_triggered and flee_progress < 1.0:
 		flee_progress = minf(1.0, flee_progress + delta * 0.72)
 	if bell_swing > 0.0:
@@ -1507,16 +1606,44 @@ func _process(delta: float) -> void:
 		bottle_t = minf(1.0, bottle_t + delta * 0.85)
 	if _morning_bridge_fx != null and is_instance_valid(_morning_bridge_fx):
 		_morning_bridge_fx.queue_redraw()
+	if _curtain_age < 10.0:
+		_curtain_age += delta
+	if _shake_t > 0.0:
+		_shake_t = maxf(0.0, _shake_t - delta)
+
+	if dialogue.is_empty():
+		_pip_mode = ""
+		_pip_t = 0.0
+	else:
+		if stage == "A01_kitchen" and kitchen_hair_focus and _pip_mode != "mama_hair":
+			_pip_mode = "mama_hair"
+			_pip_t = 0.0
+		elif area == 2 and river_focus > 0.2 and _pip_mode != "bridge_strings":
+			_pip_mode = "bridge_strings"
+			_pip_t = 0.0
+		if not _pip_mode.is_empty():
+			_pip_t += delta
+
+	var zoom_target: float = 1.032 if not dialogue.is_empty() else 1.0
+	_dialogue_zoom = lerpf(_dialogue_zoom, zoom_target, 1.0 - exp(-7.5 * delta))
+	if dialogue.is_empty() and absf(_dialogue_zoom - 1.0) < 0.0015:
+		_dialogue_zoom = 1.0
+
+	var shake_vec := Vector2.ZERO
+	if _shake_t > 0.001:
+		var shake_amp: float = (_shake_t / 0.35) * 5.2
+		shake_vec = Vector2(sin(elapsed * 58.0) * shake_amp, cos(elapsed * 73.0) * shake_amp * 0.72)
 
 	camera_center = camera_center.lerp(_camera_target(), 1.0 - exp(-8.0 * delta))
-	world.position = Vector2(480.0, 270.0) - camera_center
+	world.scale = Vector2(_dialogue_zoom, _dialogue_zoom)
+	world.position = Vector2(480.0, 270.0) - camera_center * _dialogue_zoom + shake_vec
 	world.queue_redraw()
 	queue_redraw()
 
 
 func _camera_target() -> Vector2:
 	var sz: Vector2 = AREA_SIZES[area]
-	var half := Vector2(480.0, 270.0)
+	var half: Vector2 = Vector2(480.0, 270.0) / maxf(1.0, _dialogue_zoom)
 	var min_c := Vector2(minf(half.x, sz.x * 0.5), minf(half.y, sz.y * 0.5))
 	var max_c := Vector2(maxf(sz.x - half.x, sz.x * 0.5), maxf(sz.y - half.y, sz.y * 0.5))
 	var lead := ProceduralArt.facing_vector(direction) * CAM_LEAD
@@ -1572,12 +1699,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				dialogue_clock = 0.0
 				_dialogue_line_idx += 1
 				if not dialogue.is_empty():
+					_dialogue_open_t = 0.55
 					_fire_dialogue_hook(_dialogue_line_idx)
-				elif dialogue_done.is_valid():
+				else:
+					_pip_mode = ""
+					_pip_t = 0.0
 					var cb := dialogue_done
 					dialogue_done = Callable()
 					_dialogue_hooks.clear()
-					cb.call()
+					if cb.is_valid():
+						cb.call()
 			get_viewport().set_input_as_handled()
 		return
 
@@ -1628,6 +1759,7 @@ func _draw_world() -> void:
 		1:
 			Act1Art.draw_area_1_night_street(world, font, elapsed, {
 				"voice_lamp_lit": voice_lamp_lit,
+				"voice_lamp_stomp_t": voice_lamp_stomp_t,
 				"slam_triggered": slam_triggered,
 				"flee_progress": flee_progress,
 				"bell_swing": bell_swing,
@@ -1666,8 +1798,11 @@ func _draw_world() -> void:
 			Act1Art.draw_area_7_dream(world, font, dream_stage, elapsed, dream_visited, {
 				"flashback": dream_flashback,
 				"bang_ripple_t": dream_bang_ripple_t,
+				"corridor_t": dream_corridor_t,
 				"mailbox_fold_t": mailbox_fold_t,
 			})
+
+	_draw_active_speaker_halo()
 
 	var actor_tag := "陈守业（我）" if stage == "A04_dream" else ""
 	if not actor_tag.is_empty():
@@ -1683,53 +1818,73 @@ func _draw_world() -> void:
 		ProceduralArt.draw_player(world, font, player, direction, 98.0, walk_distance, moving, false, false, false)
 
 
+func _draw_active_speaker_halo() -> void:
+	if dialogue.is_empty():
+		return
+	var row: Array = dialogue[0] as Array
+	if row.is_empty():
+		return
+	var spk: String = str(row[0]).strip_edges()
+	if spk.is_empty() or spk == "旁白":
+		return
+	if spk == "我" or spk.begins_with("我") or spk == "主角":
+		var self_foot: Vector2 = Vector2(578.0, 274.0) if (area == 2 and sitting_together) else player
+		UiChrome.draw_speaker_halo(world, self_foot, elapsed, UiChrome.SAGE)
+	elif spk == "陈守业（梦）":
+		UiChrome.draw_speaker_halo(world, player, elapsed, GOLD)
+	elif spk == "妈妈" and area == 0:
+		var mama_foot: Vector2 = Vector2(236.0, 304.0) if kitchen_beat == 0 else Vector2(636.0, 304.0)
+		UiChrome.draw_speaker_halo(world, mama_foot, elapsed, GOLD)
+	elif spk == "陈守业" and area == 3:
+		var is_morning_shop: bool = (stage == "A05_ending" or stage == "A05_done")
+		var chen_foot: Vector2 = Vector2(lerpf(480.0, 488.0, curtain_open), lerpf(256.0, 270.0, curtain_open)) if is_morning_shop else Vector2(486.0, 304.0)
+		UiChrome.draw_speaker_halo(world, chen_foot, elapsed, GOLD)
+	elif spk == "陈小满":
+		if area == 2:
+			var xm_bridge_foot: Vector2 = Vector2(618.0, 274.0) if sitting_together else Vector2(620.0, 294.0)
+			UiChrome.draw_speaker_halo(world, xm_bridge_foot, elapsed, GOLD)
+		elif area == 3:
+			UiChrome.draw_speaker_halo(world, Vector2(546.0, 322.0), elapsed, GOLD)
+		elif area == 4:
+			UiChrome.draw_speaker_halo(world, Vector2(252.0, 242.0), elapsed, GOLD)
+
+
 func _draw() -> void:
 	if font == null or stage == "A05_done":
 		return
 	if stage == "A04_dream":
 		Act1Art.draw_dream_framing(self, font, dream_stage, elapsed, dream_title_timer, dream_title_stage, dream_flashback)
-	# 底栏 (540..600)
-	draw_rect(Rect2(0, 540, 960, 60), INK)
-	draw_line(Vector2(0, 540), Vector2(960, 540), Color(GOLD_DIM, 0.45), 1.0)
-	draw_string(font, Vector2(22, 567), "目标：" + objective(), HORIZONTAL_ALIGNMENT_LEFT, 720.0, 16, PAPER)
-	var ctrl_hint := "WASD / 方向键移动    Shift 快走    E 互动    M 地点切换    I 手记" if stage == "A03_investigate" else "WASD / 方向键移动    Shift 快走    E 互动    I 手记"
-	draw_string(font, Vector2(22, 589), ctrl_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#bed0c4"))
+	if not dialogue.is_empty():
+		UiChrome.draw_dialogue_cinematic_bars(self, _dialogue_open_t)
+
+	var pts: Dictionary = current_points()
+	var id: String = ""
+	var nearby_tip: String = ""
+	if dialogue.is_empty() and not switching and active_overlay == null and not choice_active:
+		id = nearby()
+		if not id.is_empty() and pts.has(id):
+			nearby_tip = str(pts[id][1])
+	var controls_arr: Array = [["WASD", "移动"], ["Shift", "快走"], ["E", "互动"], ["M", "地点切换"], ["I", "手记"]] if stage == "A03_investigate" else [["WASD", "移动"], ["Shift", "快走"], ["E", "互动"], ["I", "手记"]]
+	UiChrome.draw_bottom_hud(self, font, objective(), controls_arr, nearby_tip, elapsed, _obj_pulse_t)
+
+	if not dialogue.is_empty() and not _pip_mode.is_empty():
+		Act1Art.draw_act1_pip(self, font, _pip_mode, _pip_t, elapsed)
+	var curtain_vis: bool = _curtain_age < 2.8 and _pip_mode.is_empty() and stage != "A04_dream" and not _curtain_title.is_empty()
+	if curtain_vis:
+		UiChrome.draw_chapter_curtain(self, font, _curtain_tag, _curtain_title, _curtain_sub, _curtain_age)
 
 	if not dialogue.is_empty():
-		draw_rect(Rect2(48, 422, 864, 112), Color(INK, 0.96))
-		draw_rect(Rect2(48, 422, 864, 112), Color(GOLD, 0.50), false, 1.5)
-		draw_string(font, Vector2(72, 448), str(dialogue[0][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, GOLD)
-		var shown := str(dialogue[0][1]).left(int(dialogue_clock))
-		var wrap_flags := TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND
-		draw_multiline_string(font, Vector2(72, 474), shown, HORIZONTAL_ALIGNMENT_LEFT, 816.0, 17, 3, PAPER, wrap_flags)
-		draw_string(font, Vector2(760, 524), "E / 空格 继续", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GOLD_DIM)
+		UiChrome.draw_dialogue_box(self, font, str(dialogue[0][0]), str(dialogue[0][1]), int(dialogue_clock), dialogue.size(), elapsed, _dialogue_open_t)
 	elif not switching and active_overlay == null and not choice_active:
-		var id := nearby()
-		var pts := current_points()
-		var guide := _current_guide_id()
+		var guide: String = _current_guide_id()
 		if not guide.is_empty() and guide != id and pts.has(guide):
-			var gp: Vector2 = world.position + (pts[guide][0] as Vector2)
-			if gp.x >= 16.0 and gp.x <= 944.0 and gp.y >= 54.0 and gp.y <= 532.0:
-				var bob := sin(elapsed * 4.5) * 3.0
-				draw_colored_polygon(PackedVector2Array([
-					gp + Vector2(-7, -18 + bob), gp + Vector2(7, -18 + bob), gp + Vector2(0, -8 + bob)
-				]), GOLD)
-		if not id.is_empty():
-			var tip := "[E]  " + str(pts[id][1])
-			var pt: Vector2 = world.position + (pts[id][0] as Vector2)
-			var w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0
-			var x := clampf(pt.x - w * 0.5, 12.0, 948.0 - w)
-			var y := clampf(pt.y + 14.0, 62.0, 502.0)
-			draw_rect(Rect2(x, y, w, 28), Color(INK, 0.94))
-			draw_rect(Rect2(x, y, w, 28), Color(GOLD, 0.72), false, 1.2)
-			draw_string(font, Vector2(x + 12, y + 20), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
-			var bar_w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			draw_string(font, Vector2(938.0 - bar_w, 570), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
-		if toast_time > 0.0:
-			var tw := font.get_string_size(toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 32.0
-			draw_rect(Rect2((960.0 - tw) * 0.5, 48, tw, 28), Color(INK, 0.94))
-			draw_rect(Rect2((960.0 - tw) * 0.5, 48, tw, 28), Color(GOLD_DIM, 0.72), false, 1.0)
-			draw_string(font, Vector2((960.0 - tw) * 0.5 + 16.0, 67), toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+			var guide_screen_pt: Vector2 = world.position + (pts[guide][0] as Vector2) * _dialogue_zoom
+			UiChrome.draw_guide_marker(self, guide_screen_pt, elapsed)
+		if not id.is_empty() and pts.has(id):
+			var interact_screen_pt: Vector2 = world.position + (pts[id][0] as Vector2) * _dialogue_zoom
+			UiChrome.draw_interact_prompt(self, font, interact_screen_pt, str(pts[id][1]), elapsed)
+		if toast_time > 0.0 and not curtain_vis:
+			UiChrome.draw_toast(self, font, toast, toast_time, 4.2, elapsed)
 
 	if fade > 0.0:
 		var fade_col: Color = Color(0.09, 0.06, 0.05, fade) if _opening_fade_warm else Color(0.035, 0.045, 0.05, fade)

@@ -3,6 +3,8 @@ extends RefCounted
 ## 100% 程序化 2D 美术绘制与中文清晰标注（零外部 PNG 美术依赖）。
 ## 覆盖：主角四/八向步行、镇口、1860px 可卷动小镇老街、老宅门前与三步泥脚印、客厅、卧室及特写界面。
 
+const UiChrome = preload("res://ui/ui_chrome.gd")
+
 const INK := Color("#1e292a")
 const INK_DARK := Color("#141b1d")
 const PAPER := Color("#f1e5cd")
@@ -91,11 +93,14 @@ static func draw_ground_shadow(canvas: CanvasItem, at: Vector2, rx: float, alpha
 	canvas.draw_set_transform(Vector2.ZERO)
 
 static func draw_player(canvas: CanvasItem, font: Font, foot: Vector2, direction: int, height: float, walk_dist: float, moving: bool, sitting: bool, carrying_bag: bool, show_tag: bool = true) -> void:
-	var s := height / 104.0
-	var phase := walk_dist * 0.14
-	var swing := sin(phase) if moving else 0.0
-	var bob := absf(sin(phase)) * 2.6 * s if moving else sin(Time.get_ticks_msec() * 0.0025) * 0.6 * s
-	var lean := 0.0
+	var s: float = height / 104.0
+	var t_sec: float = float(Time.get_ticks_msec()) * 0.001
+	var breath: float = sin(t_sec * 2.2) if not moving else 0.0
+	var blinking: bool = fmod(t_sec, 3.9) < 0.11
+	var phase: float = walk_dist * 0.14
+	var swing: float = sin(phase) if moving else 0.0
+	var bob: float = absf(sin(phase)) * 2.6 * s if moving else breath * 0.65 * s
+	var lean: float = 0.0
 	if moving:
 		if direction in [1, 6, 7]:
 			lean = 0.04
@@ -106,88 +111,145 @@ static func draw_player(canvas: CanvasItem, font: Font, foot: Vector2, direction
 		elif direction == 3:
 			lean = -0.03
 
-	var h_face := 0
+	var h_face: int = 0
 	if direction in [2, 4, 6]:
 		h_face = 1
 	elif direction in [3, 5, 7]:
 		h_face = -1
-	var facing_back := direction in [0, 4, 5]
+	var facing_back: bool = direction in [0, 4, 5]
 
-	draw_ground_shadow(canvas, foot + Vector2(swing * 2.5 * s, 1.0), 14.0 * s, 0.32)
+	draw_ground_shadow(canvas, foot + Vector2(swing * 2.5 * s, 1.0), (14.0 + breath * 0.35) * s, 0.32)
+
+	# 步行时脚跟后方扬起两粒柔和微尘
+	if moving and not sitting:
+		var move_dir: Vector2 = facing_vector(direction)
+		if move_dir.is_zero_approx():
+			move_dir = Vector2(0.0, 1.0)
+		var back_dir: Vector2 = -move_dir
+		for di: int in range(2):
+			var dp: float = fposmod(walk_dist * 0.034 + float(di) * 0.5, 1.0)
+			var heel_side: float = (-3.6 if di == 0 else 3.6) * s
+			var dust_pos: Vector2 = foot + Vector2(
+				back_dir.x * (5.5 + dp * 11.0) * s + heel_side * (1.0 - absf(back_dir.x) * 0.45),
+				back_dir.y * (2.2 + dp * 4.2) * s - dp * 3.0 * s
+			)
+			var dust_r: float = (1.5 + dp * 2.1) * s
+			var dust_a: float = sin(dp * PI) * 0.20
+			canvas.draw_circle(dust_pos, dust_r, Color(0.86, 0.80, 0.68, dust_a))
 
 	if sitting:
-		var seat := foot + Vector2(0, -14.0 * s)
-		canvas.draw_rect(Rect2(seat.x - 12.0 * s, seat.y - 34.0 * s, 24.0 * s, 32.0 * s), COAT)
-		canvas.draw_rect(Rect2(seat.x - 12.0 * s, seat.y - 34.0 * s, 24.0 * s, 32.0 * s), INK, false, 1.4)
-		canvas.draw_rect(Rect2(seat.x - 7.0 * s, seat.y - 36.0 * s, 14.0 * s, 6.0 * s), SCARF)
-		canvas.draw_circle(seat + Vector2(0, -45.0 * s), 10.5 * s, HAIR)
-		canvas.draw_circle(seat + Vector2(0, -43.5 * s), 8.2 * s, SKIN)
-		canvas.draw_arc(seat + Vector2(0, -46.0 * s), 9.4 * s, PI * 1.05, PI * 1.95, 10, HAIR, 4.5 * s, true)
+		var seat_breath: float = sin(t_sec * 2.2) * 0.65 * s
+		var seat: Vector2 = foot + Vector2(0.0, -14.0 * s)
+		canvas.draw_rect(Rect2(seat.x - 12.0 * s, seat.y - 34.0 * s - seat_breath, 24.0 * s, 32.0 * s + seat_breath), COAT)
+		canvas.draw_rect(Rect2(seat.x - 12.0 * s, seat.y - 34.0 * s - seat_breath, 24.0 * s, 32.0 * s + seat_breath), INK, false, 1.4)
+		canvas.draw_rect(Rect2(seat.x - 7.0 * s, seat.y - 36.0 * s - seat_breath * 1.15, 14.0 * s, 6.0 * s), SCARF)
+		canvas.draw_circle(seat + Vector2(0.0, -45.0 * s - seat_breath * 0.8), 10.5 * s, HAIR)
+		canvas.draw_circle(seat + Vector2(0.0, -43.5 * s - seat_breath * 0.8), 8.2 * s, SKIN)
+		canvas.draw_arc(seat + Vector2(0.0, -46.0 * s - seat_breath * 0.8), 9.4 * s, PI * 1.05, PI * 1.95, 10, HAIR, 4.5 * s, true)
 		# 抬手看表
-		canvas.draw_line(seat + Vector2(9.0 * s, -28.0 * s), seat + Vector2(18.0 * s, -38.0 * s), COAT, 5.0 * s, true)
-		canvas.draw_circle(seat + Vector2(18.0 * s, -38.0 * s), 2.8 * s, SKIN)
-		var sec_ang := float(int(Time.get_ticks_msec() / 500) % 60) * TAU / 60.0 - PI * 0.5
-		draw_watch(canvas, seat + Vector2(21.0 * s, -41.0 * s), 7.0 * s, 5.5 * TAU / 12.0 - PI * 0.5, 30.0 * TAU / 60.0 - PI * 0.5, sec_ang)
+		canvas.draw_line(seat + Vector2(9.0 * s, -28.0 * s - seat_breath), seat + Vector2(18.0 * s, -38.0 * s - seat_breath * 0.6), COAT, 5.0 * s, true)
+		canvas.draw_circle(seat + Vector2(18.0 * s, -38.0 * s - seat_breath * 0.6), 2.8 * s, SKIN)
+		var sec_ang: float = float(int(Time.get_ticks_msec() / 500) % 60) * TAU / 60.0 - PI * 0.5
+		draw_watch(canvas, seat + Vector2(21.0 * s, -41.0 * s - seat_breath * 0.6), 7.0 * s, 5.5 * TAU / 12.0 - PI * 0.5, 30.0 * TAU / 60.0 - PI * 0.5, sec_ang)
 		return
 
-	canvas.draw_set_transform(foot - Vector2(0, bob), lean)
+	canvas.draw_set_transform(foot - Vector2(0.0, bob), lean)
 
 	# 双腿与鞋
-	var l_off := Vector2(-4.5 * s + swing * 5.0 * s, -absf(maxf(0.0, swing)) * 3.0 * s)
-	var r_off := Vector2(4.5 * s - swing * 5.0 * s, -absf(minf(0.0, swing)) * 3.0 * s)
+	var l_off: Vector2 = Vector2(-4.5 * s + swing * 5.0 * s, -absf(maxf(0.0, swing)) * 3.0 * s)
+	var r_off: Vector2 = Vector2(4.5 * s - swing * 5.0 * s, -absf(minf(0.0, swing)) * 3.0 * s)
 	if h_face != 0:
 		l_off = Vector2(swing * 6.5 * s, -absf(maxf(0.0, swing)) * 2.8 * s)
 		r_off = Vector2(-swing * 6.5 * s, -absf(minf(0.0, swing)) * 2.8 * s)
-	for off in [l_off, r_off]:
+	for off: Vector2 in [l_off, r_off]:
 		canvas.draw_line(Vector2(off.x * 0.5, -24.0 * s), Vector2(off.x, -2.0 * s), Color("#263033"), 5.2 * s, true)
 		canvas.draw_rect(Rect2(off.x - 3.6 * s, -4.5 * s + off.y * 0.3, 7.2 * s, 4.5 * s), Color("#1d2324"))
 
+	var sh_rise: float = breath * 0.85 * s
+	var chest_swell: float = breath * 0.45 * s
+
 	# 背部背包（面朝上/侧向时先画或后画）
 	if carrying_bag and not facing_back:
-		canvas.draw_rect(Rect2(-14.5 * s, -54.0 * s, 8.0 * s, 22.0 * s), Color("#384a48"))
-		canvas.draw_rect(Rect2(-14.5 * s, -54.0 * s, 8.0 * s, 22.0 * s), INK, false, 1.2)
+		canvas.draw_rect(Rect2(-14.5 * s, -54.0 * s - sh_rise, 8.0 * s, 22.0 * s), Color("#384a48"))
+		canvas.draw_rect(Rect2(-14.5 * s, -54.0 * s - sh_rise, 8.0 * s, 22.0 * s), INK, false, 1.2)
 
-	# 躯干外套
-	var coat_w := 24.0 * s if h_face == 0 else 19.0 * s
-	var coat_rect := Rect2(-coat_w * 0.5, -56.0 * s, coat_w, 33.0 * s)
+	# 躯干外套（静立时肩胸随呼吸微幅起伏）
+	var coat_w: float = (24.0 * s if h_face == 0 else 19.0 * s) + chest_swell
+	var coat_rect := Rect2(-coat_w * 0.5, -56.0 * s - sh_rise, coat_w, 33.0 * s + sh_rise)
 	canvas.draw_rect(coat_rect, COAT)
 	canvas.draw_rect(Rect2(coat_rect.position.x, -30.0 * s, coat_w, 7.0 * s), COAT_SHADE)
 	canvas.draw_rect(coat_rect, INK, false, 1.5)
 
 	# 双臂
-	var arm_swing := swing * 6.0 * s
+	var arm_swing: float = swing * 6.0 * s
 	if h_face == 0:
-		canvas.draw_line(Vector2(-12.0 * s, -51.0 * s), Vector2(-13.5 * s, -29.0 * s + arm_swing), COAT_SHADE, 4.6 * s, true)
-		canvas.draw_line(Vector2(12.0 * s, -51.0 * s), Vector2(13.5 * s, -29.0 * s - arm_swing), COAT_SHADE, 4.6 * s, true)
-		canvas.draw_circle(Vector2(-13.5 * s, -28.0 * s + arm_swing), 2.5 * s, SKIN)
-		canvas.draw_circle(Vector2(13.5 * s, -28.0 * s - arm_swing), 2.5 * s, SKIN)
+		canvas.draw_line(Vector2(-12.0 * s, -51.0 * s - sh_rise), Vector2(-13.5 * s, -29.0 * s + arm_swing - sh_rise * 0.4), COAT_SHADE, 4.6 * s, true)
+		canvas.draw_line(Vector2(12.0 * s, -51.0 * s - sh_rise), Vector2(13.5 * s, -29.0 * s - arm_swing - sh_rise * 0.4), COAT_SHADE, 4.6 * s, true)
+		canvas.draw_circle(Vector2(-13.5 * s, -28.0 * s + arm_swing - sh_rise * 0.4), 2.5 * s, SKIN)
+		canvas.draw_circle(Vector2(13.5 * s, -28.0 * s - arm_swing - sh_rise * 0.4), 2.5 * s, SKIN)
 	else:
-		canvas.draw_line(Vector2(h_face * 2.0 * s, -50.0 * s), Vector2(h_face * (3.0 * s + arm_swing), -29.0 * s), COAT_SHADE, 5.0 * s, true)
-		canvas.draw_circle(Vector2(h_face * (3.0 * s + arm_swing), -28.0 * s), 2.6 * s, SKIN)
+		canvas.draw_line(Vector2(float(h_face) * 2.0 * s, -50.0 * s - sh_rise), Vector2(float(h_face) * (3.0 * s + arm_swing), -29.0 * s - sh_rise * 0.4), COAT_SHADE, 5.0 * s, true)
+		canvas.draw_circle(Vector2(float(h_face) * (3.0 * s + arm_swing), -28.0 * s - sh_rise * 0.4), 2.6 * s, SKIN)
 
 	# 背向时背包盖在背上
 	if carrying_bag and facing_back:
-		canvas.draw_rect(Rect2(-9.5 * s, -55.0 * s, 19.0 * s, 24.0 * s), Color("#3c4f4c"))
-		canvas.draw_rect(Rect2(-9.5 * s, -55.0 * s, 19.0 * s, 24.0 * s), INK, false, 1.3)
-		canvas.draw_line(Vector2(-9.5 * s, -45.0 * s), Vector2(9.5 * s, -45.0 * s), GOLD_DIM, 1.4)
+		canvas.draw_rect(Rect2(-9.5 * s, -55.0 * s - sh_rise, 19.0 * s, 24.0 * s), Color("#3c4f4c"))
+		canvas.draw_rect(Rect2(-9.5 * s, -55.0 * s - sh_rise, 19.0 * s, 24.0 * s), INK, false, 1.3)
+		canvas.draw_line(Vector2(-9.5 * s, -45.0 * s - sh_rise), Vector2(9.5 * s, -45.0 * s - sh_rise), GOLD_DIM, 1.4)
 
-	# 围巾领口
-	canvas.draw_rect(Rect2(-coat_w * 0.42, -59.0 * s, coat_w * 0.84, 6.0 * s), SCARF)
-	canvas.draw_rect(Rect2(-coat_w * 0.42, -59.0 * s, coat_w * 0.84, 6.0 * s), INK, false, 1.1)
+	# 围巾领口与随步伐反向轻扬的围巾尾梢
+	var scarf_y: float = -59.0 * s - sh_rise * 1.1
+	if moving:
+		var flutter: float = sin(walk_dist * 0.22)
+		var trail_sign: float = float(-h_face) if h_face != 0 else 1.0
+		var anchor := Vector2(trail_sign * coat_w * 0.26, scarf_y + 3.2 * s)
+		var tail_dx: float = (trail_sign * (8.5 + flutter * 2.8) if h_face != 0 else (5.2 + flutter * 3.0)) * s
+		var tail_dy: float = ((4.6 + flutter * 2.2) if not facing_back else (7.2 + absf(flutter) * 2.0)) * s
+		var tip_a := anchor + Vector2(tail_dx, tail_dy)
+		var tip_b := anchor + Vector2(tail_dx * 0.78, tail_dy + 4.2 * s)
+		var ribbon := PackedVector2Array([
+			anchor + Vector2(0.0, -1.8 * s),
+			tip_a,
+			tip_b,
+			anchor + Vector2(0.0, 2.2 * s),
+		])
+		canvas.draw_colored_polygon(ribbon, SCARF)
+		canvas.draw_polyline(ribbon, INK, 1.0, true)
+	else:
+		var rest_x: float = (float(-h_face) * 3.0 if h_face != 0 else 3.6) * s
+		var rest_rect := Rect2(rest_x - 2.2 * s, scarf_y + 4.8 * s, 4.4 * s, 7.2 * s)
+		canvas.draw_rect(rest_rect, SCARF.darkened(0.05))
+		canvas.draw_rect(rest_rect, INK, false, 0.9)
 
-	# 头部
-	var head_c := Vector2(h_face * 1.5 * s, -70.0 * s)
+	canvas.draw_rect(Rect2(-coat_w * 0.42, scarf_y, coat_w * 0.84, 6.0 * s), SCARF)
+	canvas.draw_rect(Rect2(-coat_w * 0.42, scarf_y, coat_w * 0.84, 6.0 * s), INK, false, 1.1)
+
+	# 头部与自然眨眼
+	var head_c: Vector2 = Vector2(float(h_face) * 1.5 * s, -70.0 * s - sh_rise * 0.75)
 	canvas.draw_circle(head_c, 11.2 * s, INK)
 	if facing_back:
 		canvas.draw_circle(head_c, 9.8 * s, HAIR)
 	else:
-		canvas.draw_circle(head_c + Vector2(0, 1.2 * s), 9.2 * s, SKIN)
-		canvas.draw_arc(head_c + Vector2(0, -1.6 * s), 9.6 * s, PI * 0.96, PI * 2.04, 12, HAIR, 5.2 * s, true)
+		canvas.draw_circle(head_c + Vector2(0.0, 1.2 * s), 9.2 * s, SKIN)
+		canvas.draw_arc(head_c + Vector2(0.0, -1.6 * s), 9.6 * s, PI * 0.96, PI * 2.04, 12, HAIR, 5.2 * s, true)
 		if h_face == 0:
-			canvas.draw_circle(head_c + Vector2(-3.2 * s, 1.5 * s), 1.1 * s, INK)
-			canvas.draw_circle(head_c + Vector2(3.2 * s, 1.5 * s), 1.1 * s, INK)
+			if blinking:
+				var ew: float = maxf(1.0, 1.15 * s)
+				canvas.draw_line(head_c + Vector2(-4.4 * s, 1.5 * s), head_c + Vector2(-1.9 * s, 1.5 * s), INK, ew, true)
+				canvas.draw_line(head_c + Vector2(1.9 * s, 1.5 * s), head_c + Vector2(4.4 * s, 1.5 * s), INK, ew, true)
+			else:
+				canvas.draw_circle(head_c + Vector2(-3.2 * s, 1.5 * s), 1.1 * s, INK)
+				canvas.draw_circle(head_c + Vector2(3.2 * s, 1.5 * s), 1.1 * s, INK)
 		else:
-			canvas.draw_circle(head_c + Vector2(h_face * 4.5 * s, 1.2 * s), 1.2 * s, INK)
+			if blinking:
+				var ew_side: float = maxf(1.0, 1.15 * s)
+				canvas.draw_line(
+					head_c + Vector2(float(h_face) * 3.1 * s, 1.2 * s),
+					head_c + Vector2(float(h_face) * 5.7 * s, 1.2 * s),
+					INK, ew_side, true
+				)
+			else:
+				canvas.draw_circle(head_c + Vector2(float(h_face) * 4.5 * s, 1.2 * s), 1.2 * s, INK)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 	if show_tag:
@@ -235,11 +297,22 @@ static func draw_area_0(canvas: CanvasItem, font: Font, elapsed: float, phase: i
 	])
 	canvas.draw_colored_polygon(hills, Color("#607675").lerp(Color("#473735"), dusk * 0.68))
 
-	# 远处老镇青瓦屋脊天际线剪影
+	# 远处老镇青瓦屋脊天际线剪影（穿插路边刚刷白墙的新盖楼房）
 	for i in 14:
 		var rx := 18.0 + float(i) * 68.0
 		var rw := 48.0 + float((i * 11) % 18)
 		var rh := 22.0 + float((i * 17) % 26)
+		if i in [2, 9, 13]:
+			# 路边新盖的小楼，白墙在阴天里显得格外刺眼
+			var nh := rh + 24.0
+			var new_wall := Color("#e6eae8").lerp(Color("#b8b3ad"), dusk * 0.48)
+			canvas.draw_rect(Rect2(rx + 2.0, 240.0 - nh, rw - 2.0, nh), new_wall)
+			canvas.draw_rect(Rect2(rx, 240.0 - nh - 4.0, rw + 2.0, 5.0), Color("#b4bec2").lerp(Color("#807c7d"), dusk * 0.45))
+			canvas.draw_rect(Rect2(rx + 2.0, 240.0 - nh, rw - 2.0, nh), Color(0.28, 0.32, 0.34, 0.55), false, 1.0)
+			for wy in [10.0, 24.0]:
+				canvas.draw_rect(Rect2(rx + 10.0, 240.0 - nh + wy, 10.0, 8.0), Color("#6d8c9c").lerp(Color("#f0b563"), dusk * 0.45))
+				canvas.draw_rect(Rect2(rx + rw - 20.0, 240.0 - nh + wy, 10.0, 8.0), Color("#6d8c9c"))
+			continue
 		var wall_c := Color("#4c5b5d").lerp(Color("#352c2d"), dusk * 0.62)
 		var roof_c := Color("#333d40").lerp(Color("#251f22"), dusk * 0.62)
 		canvas.draw_rect(Rect2(rx, 240.0 - rh, rw, rh), wall_c)
@@ -446,14 +519,28 @@ static func draw_area_1_bg(canvas: CanvasItem, font: Font, elapsed: float, phase
 		canvas.draw_line(Vector2(490, sy), Vector2(568, sy), Color("#9d7e5b"), 2.0)
 		for bx in range(495, 565, 14):
 			canvas.draw_rect(Rect2(bx, sy - 8, 7, 8), Color("#63a37e") if bx % 28 == 0 else Color("#d99c52"))
-	# 门口汽水木箱与糖果玻璃罐
+	# 门口半拉下的铁皮卷帘门框边 + 门外矿泉水箱与汽水木箱
+	canvas.draw_rect(Rect2(476, 178, 228, 7), Color("#7d878c"))
+	for sl in range(180, 185, 2):
+		canvas.draw_line(Vector2(478, sl), Vector2(702, sl), Color("#596266"), 1.0)
+	canvas.draw_rect(Rect2(442, 246, 26, 18), Color("#c9dce3"))
+	canvas.draw_rect(Rect2(442, 246, 26, 18), INK, false, 1.1)
+	for wi in 3:
+		canvas.draw_rect(Rect2(446 + wi * 7, 241, 5, 6), Color("#8ebcd1"))
+		canvas.draw_rect(Rect2(447 + wi * 7, 239, 3, 2), Color("#eff6f9"))
 	canvas.draw_rect(Rect2(476, 244, 42, 20), Color("#7d5c3f"))
 	canvas.draw_rect(Rect2(476, 244, 42, 20), INK, false, 1.2)
 	for bi in 4:
 		canvas.draw_rect(Rect2(481 + bi * 8, 237, 5, 8), Color("#599974"))
-	# 柜台
+	# 柜台与桌边一筐橘子、糖果玻璃罐
 	canvas.draw_rect(Rect2(534, 238, 92, 26), Color("#8c6848"))
 	canvas.draw_rect(Rect2(534, 238, 92, 26), INK, false, 1.5)
+	canvas.draw_rect(Rect2(539, 225, 22, 13), Color("#9d7548"))
+	canvas.draw_rect(Rect2(539, 225, 22, 13), INK, false, 1.1)
+	for oi in 5:
+		var ox := 543.0 + float(oi % 3) * 6.2 + (2.5 if oi >= 3 else 0.0)
+		var oy := 224.0 - (4.0 if oi >= 3 else 0.0)
+		canvas.draw_circle(Vector2(ox, oy), 3.2, Color("#de7b2a") if oi % 2 == 0 else Color("#eb9238"))
 	canvas.draw_rect(Rect2(604, 226, 14, 12), Color("#dfcfac"))
 	canvas.draw_rect(Rect2(604, 226, 14, 12), INK, false, 1.0)
 	label_pill(canvas, font, Vector2(590, 92), "老陈小卖部", GOLD, 13)
@@ -557,10 +644,23 @@ static func draw_area_1_bg(canvas: CanvasItem, font: Font, elapsed: float, phase
 		canvas.draw_circle(lp, 7.0, Color("#c9543d").lerp(Color("#f08843"), dusk * 0.5))
 		canvas.draw_rect(Rect2(lp.x - 4.0, lp.y - 8.0, 8.0, 2.5), GOLD_DIM)
 		canvas.draw_rect(Rect2(lp.x - 4.0, lp.y + 6.0, 8.0, 2.5), GOLD_DIM)
-	# 夕阳暖灯在屋檐下亮起
+	# 夕阳暖灯在屋檐下亮起 + 傍晚老屋炊烟与窗内戏曲声音符
 	if dusk > 0.15:
 		canvas.draw_circle(Vector2(1660, 156), 38.0, Color(1.0, 0.78, 0.42, 0.30 * dusk))
 		canvas.draw_circle(Vector2(590, 152), 42.0, Color(1.0, 0.78, 0.42, 0.32 * dusk))
+		for raw_cx in [260.0, 1086.0, 1410.0]:
+			var cx: float = float(raw_cx)
+			for si in 4:
+				var st := fposmod(elapsed * 0.28 + float(si) * 0.25 + cx * 0.001, 1.0)
+				var sx: float = cx + sin(elapsed * 1.4 + float(si) * 1.2 + cx) * 6.5 + st * 10.0
+				var sy: float = 102.0 - st * 44.0
+				canvas.draw_circle(Vector2(sx, sy), 3.5 + st * 4.5, Color(0.90, 0.87, 0.83, (1.0 - st) * 0.26 * dusk))
+		for raw_ox in [1140.0, 1420.0]:
+			var ox: float = float(raw_ox)
+			var nt := fposmod(elapsed * 0.42 + ox * 0.001, 1.0)
+			var nx: float = ox + sin(elapsed * 2.1 + ox) * 5.0
+			var ny: float = 172.0 - nt * 22.0
+			canvas.draw_string(font, Vector2(nx, ny), "♪", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.96, 0.82, 0.56, sin(nt * PI) * 0.75 * dusk))
 	label_pill(canvas, font, Vector2(1665, 88), "街尾 · 吴叔修理店", GOLD, 13)
 	label_pill(canvas, font, Vector2(1718, 210), "工作台", PAPER, 10)
 
@@ -685,7 +785,7 @@ static func draw_area_2(canvas: CanvasItem, font: Font, elapsed: float, phase: i
 	label_pill(canvas, font, Vector2(480, 496), "← 回老街", GOLD, 12)
 
 # ------------------------------------------------------------------ Area 3: 老宅 · 客厅 (960x540)
-static func draw_area_3(canvas: CanvasItem, font: Font, elapsed: float, phase: int, clock_tick: int, clock_reversed: bool) -> void:
+static func draw_area_3(canvas: CanvasItem, font: Font, elapsed: float, phase: int, clock_tick: int, clock_reversed: bool, clock_reverse_fx: float = 0.0) -> void:
 	var dusk := 1.0 if phase == 2 else 0.0
 	canvas.draw_rect(Rect2(0, 0, 960, 540), Color("#3e352e"))
 	# 墙面与木地板
@@ -804,10 +904,16 @@ static func draw_area_3(canvas: CanvasItem, font: Font, elapsed: float, phase: i
 	for i in 12:
 		var m := Vector2.from_angle(TAU * float(i) / 12.0 - PI * 0.5)
 		canvas.draw_line(clk + m * 18.0, clk + m * 22.0, INK, 1.5, true)
-	# 停在约 4:10 的时分针 + 跳动秒针
+	# 停在约 4:10 的时分针 + 跳动秒针（若刚触发秒针倒拨，绘出清晰逆跳残影弧）
 	canvas.draw_line(clk, clk + Vector2.from_angle(4.15 * TAU / 12.0 - PI * 0.5) * 12.0, INK, 2.4, true)
 	canvas.draw_line(clk, clk + Vector2.from_angle(10.0 * TAU / 60.0 - PI * 0.5) * 17.5, INK, 1.8, true)
-	canvas.draw_line(clk, clk + Vector2.from_angle(float(clock_tick) * TAU / 60.0 - PI * 0.5) * 20.0, RED, 1.4, true)
+	var cur_sec_ang := float(clock_tick) * TAU / 60.0 - PI * 0.5
+	if clock_reversed and clock_reverse_fx > 0.01:
+		var prev_sec_ang := float(clock_tick + 1) * TAU / 60.0 - PI * 0.5
+		canvas.draw_arc(clk, 18.0, cur_sec_ang, prev_sec_ang, 12, Color(0.92, 0.42, 0.34, 0.72 * clock_reverse_fx), 2.2)
+		canvas.draw_line(clk, clk + Vector2.from_angle(prev_sec_ang) * 19.0, Color(0.86, 0.36, 0.30, 0.46 * clock_reverse_fx), 1.4, true)
+		canvas.draw_arc(clk, 29.0 + (1.0 - clock_reverse_fx) * 16.0, 0.0, TAU, 36, Color(0.92, 0.76, 0.42, 0.48 * clock_reverse_fx), 1.6)
+	canvas.draw_line(clk, clk + Vector2.from_angle(cur_sec_ang) * 20.0, RED, 1.4, true)
 	canvas.draw_circle(clk, 2.4, INK)
 
 	# 4) 八仙桌（玻璃下的泛黄合影）
@@ -1183,3 +1289,95 @@ static func draw_sitting_watch_vignette(canvas: CanvasItem, font: Font, elapsed:
 	label_pill(canvas, font, Vector2(480, 224), sub, GOLD, 12, 0.88)
 	if dusk_progress > 0.2:
 		canvas.draw_rect(Rect2(0, 0, 960, 44), Color(0.06, 0.07, 0.12, 0.22 * dusk_progress))
+
+
+static func draw_clock_reverse_inset(canvas: CanvasItem, font: Font, elapsed: float, hold_left: float) -> void:
+	var open_t: float = clampf((1.15 - hold_left) * 5.0, 0.2, 1.0)
+	var content: Rect2 = UiChrome.draw_pip_frame(
+		canvas,
+		font,
+		Rect2(586.0, 62.0, 326.0, 152.0),
+		"老宅墙钟 · 秒针倒退了一格",
+		GOLD,
+		open_t,
+		elapsed
+	)
+	var k: float = UiChrome.ease_out_cubic(open_t)
+	var alpha: float = clampf(0.25 + 0.75 * k, 0.0, 1.0)
+	var fx_t: float = clampf(hold_left / 1.15, 0.0, 1.0)
+	var anim_t: float = 1.0 - fx_t
+
+	# 深色木墙底衬
+	canvas.draw_rect(content, Color(0.14, 0.11, 0.09, 0.96 * alpha))
+	canvas.draw_line(
+		Vector2(content.position.x + 8.0, content.position.y + 82.0),
+		Vector2(content.end.x - 8.0, content.position.y + 82.0),
+		Color(GOLD_DIM, 0.22 * alpha),
+		1.0
+	)
+
+	var clk_c: Vector2 = Vector2(content.position.x + 84.0, content.position.y + 42.0)
+	var clk_r: float = 34.0
+
+	# 木钟外匣与下方摆锤窗
+	var case_r := Rect2(clk_c.x - 41.0, content.position.y + 3.0, 82.0, 74.0)
+	canvas.draw_rect(case_r, Color("#4a3224", alpha))
+	canvas.draw_rect(case_r, Color("#6e4d37", 0.85 * alpha), false, 1.4)
+	var pend_win := Rect2(clk_c.x - 22.0, content.position.y + 73.0, 44.0, 40.0)
+	canvas.draw_rect(pend_win, Color("#19120e", alpha))
+	canvas.draw_rect(pend_win, Color("#60412f", 0.85 * alpha), false, 1.3)
+
+	# 摇摆的黄铜钟摆锤头
+	var swing_ang: float = sin(elapsed * PI) * 0.34
+	var pivot: Vector2 = clk_c + Vector2(0.0, 29.0)
+	var bob: Vector2 = pivot + Vector2(sin(swing_ang) * 34.0, cos(swing_ang) * 34.0)
+	canvas.draw_line(pivot, bob, Color(GOLD_DIM, alpha), 1.6, true)
+	canvas.draw_circle(bob, 6.8, Color("#c89f5c", alpha))
+	canvas.draw_circle(bob + Vector2(-1.8, -1.8), 2.1, Color("#f7dca8", 0.72 * alpha))
+	canvas.draw_circle(bob, 6.8, Color(INK, 0.85 * alpha), false, 1.0)
+
+	# 金色时间涟漪脉冲
+	canvas.draw_circle(clk_c, clk_r + 14.0, Color(GOLD, (0.14 * fx_t + 0.05) * alpha))
+	var ripple1_r: float = clk_r + 4.0 + UiChrome.ease_out_cubic(anim_t) * 18.0
+	var ripple2_r: float = clk_r + 2.0 + UiChrome.ease_out_cubic(clampf(anim_t * 1.45, 0.0, 1.0)) * 12.0
+	canvas.draw_arc(clk_c, ripple1_r, 0.0, TAU, 36, Color(GOLD, (1.0 - anim_t * 0.65) * 0.68 * alpha), 1.8)
+	canvas.draw_arc(clk_c, ripple2_r, 0.0, TAU, 32, Color("#f7dca8", (1.0 - anim_t * 0.55) * 0.44 * alpha), 1.2)
+
+	# 放大后的老钟表盘
+	canvas.draw_circle(clk_c, clk_r, Color("#60412f", alpha))
+	canvas.draw_circle(clk_c, clk_r * 0.90, Color(GOLD_DIM, 0.82 * alpha), false, 1.4)
+	canvas.draw_circle(clk_c, clk_r * 0.84, Color(PAPER, alpha))
+	canvas.draw_circle(clk_c, clk_r * 0.84, Color(INK, alpha), false, 1.5)
+	for i in 12:
+		var m: Vector2 = Vector2.from_angle(TAU * float(i) / 12.0 - PI * 0.5)
+		var inner_f: float = 0.62 if i % 3 == 0 else 0.70
+		canvas.draw_line(clk_c + m * (clk_r * inner_f), clk_c + m * (clk_r * 0.79), Color(INK, alpha), 1.6 if i % 3 == 0 else 1.0, true)
+
+	# 4:10 时分针 + 倒跳一格的红色秒针与残影
+	canvas.draw_line(clk_c, clk_c + Vector2.from_angle(4.15 * TAU / 12.0 - PI * 0.5) * (clk_r * 0.45), Color(INK, alpha), 2.6, true)
+	canvas.draw_line(clk_c, clk_c + Vector2.from_angle(10.0 * TAU / 60.0 - PI * 0.5) * (clk_r * 0.66), Color(INK, alpha), 1.9, true)
+
+	var snap_t: float = clampf(anim_t / 0.28, 0.0, 1.0)
+	var prev_sec_ang: float = 10.0 * TAU / 60.0 - PI * 0.5
+	var target_sec_ang: float = 9.0 * TAU / 60.0 - PI * 0.5
+	var cur_sec_ang: float = lerpf(prev_sec_ang, target_sec_ang, UiChrome.ease_out_cubic(snap_t)) - 0.035 * sin(snap_t * PI)
+	canvas.draw_arc(clk_c, clk_r * 0.66, cur_sec_ang, prev_sec_ang, 12, Color(GOLD, (0.76 * fx_t + 0.18) * alpha), 2.5)
+	canvas.draw_line(clk_c, clk_c + Vector2.from_angle(prev_sec_ang) * (clk_r * 0.72), Color(0.86, 0.36, 0.30, (0.46 * fx_t + 0.10) * alpha), 1.4, true)
+	canvas.draw_line(clk_c, clk_c + Vector2.from_angle(cur_sec_ang) * (clk_r * 0.76), Color(RED, alpha), 2.0, true)
+	canvas.draw_circle(clk_c, 2.8, Color(INK, alpha))
+
+	# 右侧逆跳提示文字与弧形回退箭头
+	var info_x: float = content.position.x + 150.0
+	var info_y: float = content.position.y + 30.0
+	var icon_c: Vector2 = Vector2(info_x + 12.0, info_y - 4.0)
+	canvas.draw_arc(icon_c, 8.0, -PI * 0.85, PI * 0.35, 14, Color(GOLD, alpha), 1.6)
+	canvas.draw_colored_polygon(PackedVector2Array([
+		icon_c + Vector2(-9.0, -4.0),
+		icon_c + Vector2(-4.0, -8.5),
+		icon_c + Vector2(-3.5, -1.5),
+	]), Color(GOLD, alpha))
+	if font != null:
+		canvas.draw_string(font, Vector2(info_x + 28.0, info_y + 1.0), "− 1 格", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(GOLD, alpha))
+		canvas.draw_string(font, Vector2(info_x, info_y + 29.0), "秒针往回跳了一拍", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(PAPER, alpha))
+		canvas.draw_string(font, Vector2(info_x, info_y + 51.0), "墙角钟摆却还在晃", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(GOLD_DIM, 0.92 * alpha))
+

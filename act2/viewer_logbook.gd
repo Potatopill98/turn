@@ -12,6 +12,7 @@ signal night_logbook_completed
 signal closed
 
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 
 const KEY_DATE := "2023年09月12日"
 const TOTAL_PAGES: int = 5
@@ -334,6 +335,8 @@ func _draw() -> void:
 	var frame_border: Color = ThemeKit.GOLD if mode == "logbook_night" else ThemeKit.GOLD_DIM
 	draw_rect(frame_rect, frame_bg)
 	draw_rect(frame_rect, frame_border, false, 1.8)
+	draw_rect(frame_rect.grow(-5.0), Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, frame_rect, ThemeKit.GOLD, 12.0, 2.0)
 
 	match mode:
 		"logbook_day":

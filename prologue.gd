@@ -2,6 +2,7 @@ extends Node2D
 
 const ProceduralArt = preload("res://world/prologue_procedural_art.gd")
 const Styles = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Opening = preload("res://ui/prologue_opening.gd")
 const TownActors = preload("res://world/prologue_town_actors.gd")
 const AnimFx = preload("res://world/anim_fx.gd")
@@ -121,6 +122,13 @@ var elapsed := 0.0
 var dialogue: Array = []
 var dialogue_clock := 0.0
 var dialogue_done := Callable()
+var _dialogue_open_t: float = 1.0
+var _last_obj_text: String = ""
+var _obj_pulse_t: float = 0.0
+var _curtain_tag: String = ""
+var _curtain_title: String = ""
+var _curtain_sub: String = ""
+var _curtain_age: float = 99.0
 
 var diary_open := false
 var photo_open := false
@@ -309,6 +317,13 @@ func _refresh_hud() -> void:
 		_count_label.text = "旧物 %d/8" % count
 
 
+func _trigger_curtain(tag: String, title: String, sub: String) -> void:
+	_curtain_tag = tag
+	_curtain_title = title
+	_curtain_sub = sub
+	_curtain_age = 0.0
+
+
 func _on_story_done() -> void:
 	story_done = true
 	TurnState.start_act("prologue")
@@ -317,6 +332,7 @@ func _on_story_done() -> void:
 	direction = 2
 	_refresh_hud()
 	_autosave()
+	_trigger_curtain("序  章", "归  乡", "大巴停稳在午后的老镇口")
 	announce("WASD 移动  ·  沿石板路穿过小镇老街，先回老宅。")
 
 
@@ -341,6 +357,7 @@ func _apply_saved_state(saved: Dictionary) -> void:
 	var px := float(saved.get("px", STARTS[saved_area].x))
 	var py := float(saved.get("py", STARTS[saved_area].y))
 	set_area(saved_area, Vector2(px, py))
+	actors._zhou_look_t = 1.0 if visited_zhou else 0.0
 	_refresh_hud()
 	announce("已恢复上次进度：" + NAMES[area])
 
@@ -835,6 +852,7 @@ func talk_wu() -> void:
 	], func() -> void:
 		visited_wu = true
 		phase = 2
+		_trigger_curtain("序章 · 傍晚", "17 : 30", "夕阳把整条老街染成暖橘色")
 		_refresh_hud()
 		var dusk_tw := create_tween()
 		dusk_tw.tween_property(self, "dusk_blend", 1.0, 1.35)
@@ -855,6 +873,7 @@ func speak(lines: Array, after := Callable()) -> void:
 	dialogue = lines.duplicate()
 	dialogue_done = after
 	dialogue_clock = 0.0
+	_dialogue_open_t = 0.0
 	velocity = Vector2.ZERO
 	moving = false
 	if not dialogue.is_empty():
@@ -871,6 +890,7 @@ func advance_line() -> void:
 	dialogue.pop_front()
 	dialogue_clock = 0.0
 	if not dialogue.is_empty():
+		_dialogue_open_t = 0.55
 		TurnState.push_backlog(dialogue[0][0], dialogue[0][1])
 		if dialogue[0][1] == "请你的，别客气。":
 			actors.soda_pending = true
@@ -1096,6 +1116,7 @@ func show_completion() -> void:
 		backdrop.draw_rect(card, Color(0.09, 0.12, 0.15, 0.94))
 		backdrop.draw_rect(card, Color(GOLD_DIM, 0.65), false, 1.5)
 		backdrop.draw_rect(card.grow(-8.0), Color(GOLD_DIM, 0.24), false, 1.0)
+		UiChrome.draw_corner_flourishes(backdrop, card, GOLD, 12.0, 1.8)
 		# 顶部暖灯与旧表小徽标
 		backdrop.draw_circle(Vector2(480, 118), 32.0, Color(0.95, 0.76, 0.42, 0.12))
 		ProceduralArt.draw_watch(backdrop, Vector2(480, 118), 20.0, 5.58 * TAU / 12.0 - PI * 0.5, 35.0 * TAU / 60.0 - PI * 0.5, -PI * 0.18)
@@ -1157,6 +1178,7 @@ func show_completion() -> void:
 		primary_btn.grab_focus()
 	else:
 		back.grab_focus()
+	UiChrome.animate_modal_open(completion, 0.22)
 
 
 func sound(channel: AudioStreamPlayer, clip: AudioStream, db: float, pitch := 1.0) -> void:
@@ -1170,7 +1192,7 @@ func sound(channel: AudioStreamPlayer, clip: AudioStream, db: float, pitch := 1.
 
 func announce(message: String) -> void:
 	toast = message
-	toast_time = 4.5
+	toast_time = 4.2
 
 
 func camera_target() -> Vector2:
@@ -1191,6 +1213,17 @@ func camera_target() -> Vector2:
 func _process(delta: float) -> void:
 	elapsed += delta
 	dialogue_clock += delta * 34.0
+	if dialogue.is_empty() and not diary_open and not photo_open and not note_open:
+		_curtain_age += delta
+	if not dialogue.is_empty():
+		_dialogue_open_t = minf(1.0, _dialogue_open_t + delta * 6.5)
+	else:
+		_dialogue_open_t = 0.0
+	_obj_pulse_t = maxf(0.0, _obj_pulse_t - delta * 1.6)
+	var cur_obj: String = objective()
+	if cur_obj != _last_obj_text:
+		_last_obj_text = cur_obj
+		_obj_pulse_t = 1.0
 	toast_time = maxf(0.0, toast_time - delta)
 	laugh_cooldown = maxf(0.0, laugh_cooldown - delta)
 	static_cooldown = maxf(0.0, static_cooldown - delta)
@@ -1240,6 +1273,8 @@ func _process(delta: float) -> void:
 
 	actors.player_position = player
 	actors.phase = phase
+	var zhou_target: float = 1.0 if (visited_zhou or (phase >= 1 and area == 1 and player.distance_to(TownActors.ZHOU) < 115.0)) else 0.0
+	actors._zhou_look_t = move_toward(actors._zhou_look_t, zhou_target, delta * 3.8)
 	world.queue_redraw()
 	queue_redraw()
 
@@ -1275,7 +1310,8 @@ func draw_world() -> void:
 		2:
 			ProceduralArt.draw_area_2(world, font, elapsed, phase, footprints, footprint_time)
 		3:
-			ProceduralArt.draw_area_3(world, font, elapsed, phase, clock_tick, clock_reversed)
+			var rev_fx := clampf(clock_hold / 1.15, 0.0, 1.0) if clock_reversed else 0.0
+			ProceduralArt.draw_area_3(world, font, elapsed, phase, clock_tick, clock_reversed, rev_fx)
 		4:
 			ProceduralArt.draw_area_4(world, font, elapsed, phase, entered_bedroom, watch_taken, sitting, dusk_progress, ending_hallway_glow)
 
@@ -1295,6 +1331,15 @@ func draw_world() -> void:
 	elif area == 1:
 		height = lerpf(86.0, 106.0, clampf((player.y - 200.0) / 310.0, 0.0, 1.0))
 
+	if not dialogue.is_empty():
+		var speaker_name: String = str(dialogue[0][0])
+		if speaker_name == "主角":
+			UiChrome.draw_speaker_halo(world, player, elapsed, UiChrome.SAGE)
+		elif area == 1 and speaker_name == "老陈":
+			UiChrome.draw_speaker_halo(world, TownActors.CHEN, elapsed, GOLD)
+		elif area == 1 and speaker_name == "吴叔":
+			UiChrome.draw_speaker_halo(world, TownActors.WU, elapsed, GOLD)
+
 	var carrying_bag := not entered_bedroom
 	ProceduralArt.draw_player(world, font, player, direction, height, walk_distance, moving, sitting, carrying_bag, false)
 
@@ -1310,11 +1355,14 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 0, 960, 600), Color(0.035, 0.045, 0.05, fade))
 		return
 
-	# 底部栏 (540..600)
-	draw_rect(Rect2(0, 540, 960, 60), INK)
-	draw_line(Vector2(0, 540), Vector2(960, 540), Color(GOLD_DIM, 0.45), 1.0)
-	write(Vector2(22, 567), "目标：" + objective(), 18, PAPER)
-	write(Vector2(22, 589), "WASD / 方向键移动    Shift 快走    E 互动    I 手记", 13, Color("#bed0c4"))
+	var id: String = ""
+	var nearby_tip: String = ""
+	if not diary_open and not photo_open and not note_open and dialogue.is_empty() and not (sitting and phase == 2) and not switching:
+		id = nearby()
+		if not id.is_empty():
+			nearby_tip = str(POINTS[id][1])
+	var controls_arr: Array = [["WASD", "移动"], ["Shift", "快走"], ["E", "互动"], ["I", "手记"]]
+	UiChrome.draw_bottom_hud(self, font, objective(), controls_arr, nearby_tip, elapsed, _obj_pulse_t)
 
 	if diary_open:
 		ProceduralArt.draw_diary_overlay(self, font, hand_font)
@@ -1323,6 +1371,7 @@ func _draw() -> void:
 	elif note_open:
 		ProceduralArt.draw_grandma_note_overlay(self, font, hand_font)
 	elif not dialogue.is_empty():
+		UiChrome.draw_dialogue_cinematic_bars(self, _dialogue_open_t)
 		if checking_watch:
 			if watch_closeup_evening:
 				ProceduralArt.draw_watch_closeup_overlay(self, font, "17:30", 5.5 * TAU / 12.0 - PI * 0.5, 30.0 * TAU / 60.0 - PI * 0.5, float(int(elapsed * 2.0) % 60) * TAU / 60.0 - PI * 0.5)
@@ -1332,41 +1381,28 @@ func _draw() -> void:
 			ProceduralArt.draw_phone_closeup_inset(self, font, phone_closeup_time)
 		elif soda_closeup:
 			ProceduralArt.draw_soda_closeup_inset(self, font, soda_closeup_time)
-		draw_rect(Rect2(48, 424, 864, 106), Color(INK, 0.96))
-		draw_rect(Rect2(48, 424, 864, 106), Color(GOLD, 0.45), false, 1.5)
-		write(Vector2(71, 454), str(dialogue[0][0]), 18, GOLD)
-		write(Vector2(71, 487), str(dialogue[0][1]).left(int(dialogue_clock)), 20, PAPER)
-		write(Vector2(760, 515), "E / 空格 继续", 14, GOLD_DIM)
+		UiChrome.draw_dialogue_box(self, font, str(dialogue[0][0]), str(dialogue[0][1]), int(dialogue_clock), dialogue.size(), elapsed, _dialogue_open_t)
 	elif sitting and phase == 2:
 		ProceduralArt.draw_sitting_watch_vignette(self, font, elapsed, dusk_progress, ending_hallway_glow)
 	elif not switching:
-		var id := nearby()
-		var guide := _current_guide_id()
-		var cur_zoom := zoom * arrival_zoom
+		var guide: String = _current_guide_id()
+		var cur_zoom: float = zoom * arrival_zoom
 		if not guide.is_empty() and id != guide:
-			var target: Vector2 = world.position + POINTS[guide][0] * cur_zoom
-			if target.x >= 16.0 and target.x <= 944.0 and target.y >= 54.0 and target.y <= 532.0:
-				var bob := sin(elapsed * 4.5) * 3.0
-				draw_colored_polygon(PackedVector2Array([
-					target + Vector2(-7, -18 + bob), target + Vector2(7, -18 + bob), target + Vector2(0, -8 + bob)
-				]), GOLD)
+			var guide_screen_pt: Vector2 = world.position + (POINTS[guide][0] as Vector2) * cur_zoom
+			UiChrome.draw_guide_marker(self, guide_screen_pt, elapsed)
 		if not id.is_empty():
-			var tip := "[E]  " + str(POINTS[id][1])
-			var point: Vector2 = world.position + POINTS[id][0] * cur_zoom
-			var width := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0
-			var x := clampf(point.x - width * 0.5, 12.0, 948.0 - width)
-			var y := clampf(point.y + 14.0, 62.0, 502.0)
-			draw_rect(Rect2(x, y, width, 28), Color(INK, 0.94))
-			draw_rect(Rect2(x, y, width, 28), Color(GOLD, 0.72), false, 1.2)
-			write(Vector2(x + 12, y + 20), tip, 15, GOLD)
-			# 底栏右侧同步标出最近可互动提示
-			var bar_w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			write(Vector2(936.0 - bar_w, 570), tip, 15, GOLD)
-		if toast_time > 0.0:
-			var w := font.get_string_size(toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 34.0
-			draw_rect(Rect2((960.0 - w) * 0.5, 48, w, 30), Color(INK, 0.92))
-			draw_rect(Rect2((960.0 - w) * 0.5, 48, w, 30), Color(GOLD_DIM, 0.65), false, 1.0)
-			write(Vector2((960.0 - w) * 0.5 + 17.0, 69), toast, 15, GOLD)
+			var interact_screen_pt: Vector2 = world.position + (POINTS[id][0] as Vector2) * cur_zoom
+			UiChrome.draw_interact_prompt(self, font, interact_screen_pt, str(POINTS[id][1]), elapsed)
+		var curtain_showing: bool = not _curtain_title.is_empty() and _curtain_age >= 0.0 and _curtain_age < 2.8
+		var clock_pip_showing: bool = area == 3 and clock_reversed and clock_hold > 0.0
+		if toast_time > 0.0 and not curtain_showing and not clock_pip_showing:
+			UiChrome.draw_toast(self, font, toast, toast_time, 4.2, elapsed)
+
+	if area == 3 and clock_reversed and clock_hold > 0.0 and dialogue.is_empty() and not diary_open and not photo_open and not note_open:
+		ProceduralArt.draw_clock_reverse_inset(self, font, elapsed, clock_hold)
+
+	if dialogue.is_empty() and not diary_open and not photo_open and not note_open and not (area == 3 and clock_reversed and clock_hold > 0.0):
+		UiChrome.draw_chapter_curtain(self, font, _curtain_tag, _curtain_title, _curtain_sub, _curtain_age)
 
 	if fade > 0.0:
 		draw_rect(Rect2(0, 0, 960, 600), Color(0.035, 0.045, 0.05, fade))

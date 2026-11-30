@@ -7,6 +7,7 @@ signal tuned
 signal closed
 
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Act1Data = preload("res://act1/act1_data.gd")
 
 var font: Font
@@ -111,6 +112,7 @@ func _build_ui() -> void:
 		if tuned_done:
 			return
 		cent_offset = v
+		pluck_amp = maxf(pluck_amp, 4.2)
 		hold_in_zone_timer = 0.0
 		_confirm_btn.disabled = absf(cent_offset) > 4.0
 		queue_redraw()
@@ -132,6 +134,7 @@ func _build_ui() -> void:
 	_replay_btn.pressed.connect(func() -> void:
 		showing_memory = true
 		memory_pulse = 0.0
+		pluck_amp = 8.0
 		_play_sfx(fx_player, "guitar_chord", -11.0, 1.0)
 		queue_redraw()
 	)
@@ -153,6 +156,7 @@ func _adjust_cent(delta: float) -> void:
 		return
 	cent_offset = clampf(cent_offset + delta, -50.0, 50.0)
 	_slider.value = cent_offset
+	pluck_amp = maxf(pluck_amp, 5.2)
 	hold_in_zone_timer = 0.0
 	_play_sfx(fx_player, "lock_dial", -20.0, 0.90 + (cent_offset + 50.0) * 0.002)
 	_sync_ui()
@@ -207,6 +211,7 @@ func _complete_tuning() -> void:
 	tuned_done = true
 	showing_memory = true
 	memory_pulse = 0.0
+	pluck_amp = 9.0
 	cent_offset = 0.0
 	_slider.value = 0.0
 	TurnState.set_flag(Act1Data.FLAG_GUITAR_TUNED, true)
@@ -224,8 +229,8 @@ func _complete_tuning() -> void:
 func _process(delta: float) -> void:
 	if not visible or not cloth_lifted:
 		return
-	wave_phase += delta * (42.0 + cent_offset * 0.25)
-	pluck_amp = maxf(0.0, pluck_amp - delta * 6.5)
+	wave_phase += delta * (44.0 + cent_offset * 0.28)
+	pluck_amp = move_toward(pluck_amp * exp(-3.2 * delta), 0.0, delta * 0.55)
 	if holding_ref:
 		ref_repeat_timer += delta
 		if ref_repeat_timer >= 0.85:
@@ -303,9 +308,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
+	var outer_card := Rect2(44.0, 22.0, 872.0, 554.0)
 	draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.03, 0.04, 0.05, 0.89))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 554.0), Color("#232a2e"))
-	draw_rect(Rect2(44.0, 22.0, 872.0, 554.0), ThemeKit.GOLD if tuned_done else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_card, Color("#232a2e"))
+	draw_rect(outer_card, ThemeKit.GOLD if tuned_done else ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_card.grow(-5.0), Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, outer_card, ThemeKit.GOLD, 12.0, 2.0)
 
 	draw_string(font, Vector2(68.0, 56.0), "墙角旧吉他 · 第三弦调弦台", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, ThemeKit.GOLD)
 	draw_string(font, Vector2(68.0, 82.0), feedback, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeKit.PAPER)
@@ -325,28 +333,44 @@ func _draw() -> void:
 		draw_polyline(cloth, Color("#63594a"), 2.0, true)
 		draw_string(font, Vector2(194.0, 286.0), "盖着灰尘布的旧琴", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ThemeKit.INK)
 	else:
-		# 显露旧木吉他 + 6 根弦，高亮第 3 根弦
+		# 显露旧木吉他 + 6 根弦，高亮第 3 根弦与阻尼驻波余振
 		draw_rect(Rect2(240.0, 132.0, 22.0, 128.0), Color("#5c3a23"))
 		draw_circle(Vector2(251.0, 326.0), 74.0, Color("#8f5932"))
 		draw_circle(Vector2(251.0, 272.0), 54.0, Color("#996238"))
 		draw_circle(Vector2(251.0, 304.0), 28.0, Color("#211610"))
 		draw_circle(Vector2(251.0, 304.0), 31.0, Color("#dfc699"), false, 1.4)
-		if pluck_amp > 0.3:
-			draw_arc(Vector2(251.0, 304.0), 34.0 + (7.5 - pluck_amp) * 3.0, 0.0, TAU, 24, Color(ThemeKit.GOLD, clampf(pluck_amp / 10.0, 0.0, 0.55)), 1.6)
-		for s in 6:
-			var sx := 243.0 + float(s) * 3.2
-			var is_3rd := s == 2
-			var col := ThemeKit.GOLD if is_3rd else Color("#d2cbbd", 0.55)
-			var w := 2.4 if is_3rd else 1.0
-			if is_3rd and pluck_amp > 0.15:
+		if pluck_amp > 0.12:
+			var ring_norm: float = clampf(pluck_amp / 8.5, 0.0, 1.0)
+			draw_arc(Vector2(251.0, 304.0), 33.0 + (1.0 - ring_norm) * 22.0, 0.0, TAU, 28, Color(ThemeKit.GOLD, ring_norm * 0.52), 1.6)
+			draw_arc(Vector2(251.0, 304.0), 38.0 + (1.0 - ring_norm) * 34.0, 0.0, TAU, 28, Color(ThemeKit.GOLD, ring_norm * 0.24), 1.1)
+		for s: int in range(6):
+			var sx: float = 243.0 + float(s) * 3.2
+			var is_3rd: bool = s == 2
+			var is_neighbor: bool = (s == 1 or s == 3)
+			var col: Color = ThemeKit.GOLD if is_3rd else Color("#d2cbbd", 0.55)
+			var w: float = 2.4 if is_3rd else 1.0
+			if is_3rd and pluck_amp > 0.06:
 				var pts := PackedVector2Array()
-				for seg in 15:
-					var t := float(seg) / 14.0
-					var sy := lerpf(138.0, 368.0, t)
-					var env := sin(t * PI)
-					var dx := sin(wave_phase + t * 5.0) * pluck_amp * env
+				var ghost_pts := PackedVector2Array()
+				for seg: int in range(25):
+					var t: float = float(seg) / 24.0
+					var sy: float = lerpf(138.0, 368.0, t)
+					var env: float = sin(t * PI)
+					var harmonic: float = sin(wave_phase * 1.9 + 0.7) * sin(t * TAU) * 0.18
+					var dx: float = (sin(wave_phase) * env + harmonic) * pluck_amp
 					pts.append(Vector2(sx + dx, sy))
+					ghost_pts.append(Vector2(sx - dx * 0.58, sy))
+				draw_polyline(ghost_pts, Color(ThemeKit.GOLD, clampf(pluck_amp * 0.05, 0.0, 0.34)), 1.6, true)
 				draw_polyline(pts, col, w, true)
+			elif is_neighbor and pluck_amp > 1.0:
+				var sym_pts := PackedVector2Array()
+				var sym_amp: float = pluck_amp * 0.15
+				for seg_n: int in range(13):
+					var tn: float = float(seg_n) / 12.0
+					var syn: float = lerpf(138.0, 368.0, tn)
+					var dxn: float = sin(wave_phase * 0.92 + float(s)) * sin(tn * PI) * sym_amp
+					sym_pts.append(Vector2(sx + dxn, syn))
+				draw_polyline(sym_pts, col, w, true)
 			else:
 				draw_line(Vector2(sx, 138.0), Vector2(sx, 368.0), col, w)
 		# 字条

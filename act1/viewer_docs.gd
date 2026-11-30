@@ -8,6 +8,7 @@ signal reread_completed
 signal closed
 
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 const Act1Data = preload("res://act1/act1_data.gd")
 
 var font: Font
@@ -372,9 +373,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
+	var outer_frame := Rect2(52.0, 24.0, 856.0, 550.0)
 	draw_rect(Rect2(0.0, 0.0, 960.0, 600.0), Color(0.03, 0.04, 0.05, 0.89))
-	draw_rect(Rect2(52.0, 24.0, 856.0, 550.0), Color("#232b2f"))
-	draw_rect(Rect2(52.0, 24.0, 856.0, 550.0), ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_frame, Color("#232b2f"))
+	draw_rect(outer_frame, ThemeKit.GOLD_DIM, false, 1.8)
+	draw_rect(outer_frame.grow(-5.0), Color(ThemeKit.GOLD_DIM, 0.22), false, 1.0)
+	UiChrome.draw_corner_flourishes(self, outer_frame, ThemeKit.GOLD, 12.0, 2.0)
 
 	match mode:
 		"photos":

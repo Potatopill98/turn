@@ -8,6 +8,7 @@ extends RefCounted
 
 const ProceduralArt = preload("res://world/prologue_procedural_art.gd")
 const ThemeKit = preload("res://ui/theme.gd")
+const UiChrome = preload("res://ui/ui_chrome.gd")
 
 const INK := ProceduralArt.INK
 const INK_DARK := ProceduralArt.INK_DARK
@@ -517,6 +518,8 @@ static func draw_area_1_playground(canvas: CanvasItem, font: Font, elapsed: floa
 		zhou_action = "turn_screw"
 	var zhou_arm_lift: float = clampf(float(state.get("zhou_arm_lift", 0.0)), 0.0, 1.0)
 	var zhou_turn_away: float = clampf(float(state.get("zhou_turn_away", 0.0)), 0.0, 1.0)
+	var zhou_reveal_t: float = clampf(float(state.get("zhou_reveal_t", 1.0)), 0.0, 1.0)
+	var mouth_flashlight: bool = bool(state.get("mouth_flashlight", false))
 	var zhou_ritual_step: int = clampi(int(state.get("zhou_ritual_step", 0)), 0, 3)
 
 	var shed_mirrors_taken: bool = bool(state.get("shed_mirrors_taken", false))
@@ -584,6 +587,8 @@ static func draw_area_1_playground(canvas: CanvasItem, font: Font, elapsed: floa
 			"action": zhou_action,
 			"arm_lift": zhou_arm_lift,
 			"turn_away": zhou_turn_away,
+			"reveal_t": zhou_reveal_t,
+			"mouth_flashlight": mouth_flashlight,
 			"ritual_step": zhou_ritual_step,
 			"is_night": is_night,
 			"is_dawn": is_dawn,
@@ -826,6 +831,22 @@ static func _draw_night_ground_light_zones(
 		if intensity > 0.30:
 			var puddle_pt: Vector2 = pool + Vector2(-24.0 if li % 2 == 0 else 22.0, 44.0)
 			_draw_wet_puddle(canvas, puddle_pt, Color(warm_mix.r, warm_mix.g, warm_mix.b, intensity), elapsed + float(li) * 0.9)
+
+		# 多米诺通电瞬间在地面扩散的暖金光圈涟漪
+		if lamp_cascade_t < 2.4:
+			var lt_g: float = lamp_cascade_t - float(li) * 0.16
+			if lt_g >= 0.0 and lt_g < 1.50:
+				var max_ring_r: float = 96.0 if li == 3 else r_outer * 0.94
+				for ri in 2:
+					var ring_delay: float = float(ri) * 0.18
+					var rt: float = clampf((lt_g - ring_delay) / 0.95, 0.0, 1.0)
+					if rt > 0.0 and rt < 1.0:
+						var ring_r: float = lerpf(16.0, max_ring_r, 1.0 - (1.0 - rt) * (1.0 - rt))
+						var ring_a: float = (1.0 - rt) * (1.0 - rt) * (0.58 if ri == 0 else 0.36) * intensity
+						var ring_col: Color = Color("#ffe596").lerp(warm_mix, float(ri) * 0.45)
+						canvas.draw_set_transform(pool, 0.0, Vector2(1.0, 0.36))
+						canvas.draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 32, Color(ring_col.r, ring_col.g, ring_col.b, ring_a), 2.4 - rt * 1.1, true)
+						canvas.draw_set_transform(Vector2.ZERO)
 
 	# 2) 四灯全亮时：工具棚门缝透出柔和暖金地面光带（随第 2/3 盏灯亮起自然出现）
 	if lit_count >= 4:
@@ -1256,18 +1277,27 @@ static func _draw_zhou_corner_props(
 		canvas.draw_rect(crate, Color("#151c24"))
 		canvas.draw_rect(crate, Color("#344759", 0.45), false, 1.1)
 
-	# 3) 码放整齐的旧童鞋与掉漆铁皮玩具 (342, 368)
+	# 3) 码放整齐并捆好的一摞硬纸壳、刷得发白的小红鞋与掉漆铁皮玩具 (342, 368)
 	var toy_c := Vector2(342.0, 368.0)
 	var vis_toy: bool = is_day or is_dawn or west_lit or _in_lantern(toy_c, lantern_pos, show_lantern)
 	if vis_toy:
+		# 压平并用细麻绳捆扎好的硬纸壳垛
+		canvas.draw_rect(Rect2(toy_c.x - 48.0, toy_c.y - 6.0, 22.0, 17.0), Color("#8a6f4e") if not is_night else Color("#524332"))
+		canvas.draw_rect(Rect2(toy_c.x - 48.0, toy_c.y - 6.0, 22.0, 17.0), INK, false, 1.0)
+		canvas.draw_line(Vector2(toy_c.x - 48.0, toy_c.y), Vector2(toy_c.x - 26.0, toy_c.y), Color("#362a1d"), 1.0)
+		canvas.draw_line(Vector2(toy_c.x - 48.0, toy_c.y + 6.0), Vector2(toy_c.x - 26.0, toy_c.y + 6.0), Color("#362a1d"), 1.0)
+		canvas.draw_line(Vector2(toy_c.x - 37.0, toy_c.y - 6.0), Vector2(toy_c.x - 37.0, toy_c.y + 11.0), Color("#d6cbb4"), 1.4)
 		# 垫底旧报纸布角
 		canvas.draw_rect(Rect2(toy_c.x - 22.0, toy_c.y - 10.0, 44.0, 22.0), Color("#b5afa0") if is_day else Color("#6e6759"))
 		canvas.draw_rect(Rect2(toy_c.x - 22.0, toy_c.y - 10.0, 44.0, 22.0), INK, false, 1.0)
-		# 一双并排摆正的旧帆布童鞋
-		canvas.draw_rect(Rect2(toy_c.x - 16.0, toy_c.y - 6.0, 8.0, 13.0), Color("#b86b5e") if is_day else Color("#7d4840"))
-		canvas.draw_rect(Rect2(toy_c.x - 6.0, toy_c.y - 6.0, 8.0, 13.0), Color("#b86b5e") if is_day else Color("#7d4840"))
-		canvas.draw_rect(Rect2(toy_c.x - 15.0, toy_c.y - 5.0, 6.0, 4.0), Color("#e6dfd0"))
-		canvas.draw_rect(Rect2(toy_c.x - 5.0, toy_c.y - 5.0, 6.0, 4.0), Color("#e6dfd0"))
+		# 一双刷洗干净、鞋底发白的旧小红鞋（左鞋掉了一半蝴蝶结）
+		var red_shoe: Color = Color("#bf423b") if not is_night else Color("#9e3832")
+		canvas.draw_rect(Rect2(toy_c.x - 16.0, toy_c.y - 6.0, 8.0, 11.0), red_shoe)
+		canvas.draw_rect(Rect2(toy_c.x - 6.0, toy_c.y - 6.0, 8.0, 11.0), red_shoe)
+		canvas.draw_rect(Rect2(toy_c.x - 16.0, toy_c.y + 5.0, 8.0, 3.0), Color("#f5f2ea"))
+		canvas.draw_rect(Rect2(toy_c.x - 6.0, toy_c.y + 5.0, 8.0, 3.0), Color("#f5f2ea"))
+		canvas.draw_circle(Vector2(toy_c.x - 12.0, toy_c.y - 4.0), 1.8, Color("#f2a7b4"))
+		canvas.draw_line(Vector2(toy_c.x - 2.0, toy_c.y - 4.0), Vector2(toy_c.x, toy_c.y - 5.0), Color("#f2a7b4"), 1.3)
 		# 掉漆蓝绿铁皮发条小玩具
 		canvas.draw_circle(toy_c + Vector2(12.0, 1.0), 6.5, Color("#5b8c85") if is_day else Color("#3c615c"))
 		canvas.draw_circle(toy_c + Vector2(12.0, 1.0), 6.5, INK, false, 1.0)
@@ -1384,6 +1414,13 @@ static func _draw_tool_shed(
 		canvas.draw_rect(door, Color("#2b2319"))
 		canvas.draw_rect(Rect2(door.position + Vector2(2.0, 2.0), door.size - Vector2(4.0, 4.0)), Color(0.95, 0.78, 0.44, 0.22))
 		canvas.draw_rect(door, Color("#c7a265"), false, 1.4)
+		# 门边斜靠着半截旧穿衣镜，镜面裂了两道
+		var frame_m := Rect2(936.0, 211.0, 15.0, 50.0)
+		canvas.draw_rect(frame_m, Color("#6b523d"))
+		canvas.draw_rect(Rect2(938.0, 213.0, 11.0, 46.0), Color("#bdd4de"))
+		canvas.draw_line(Vector2(938.0, 224.0), Vector2(949.0, 236.0), Color("#3c4d57"), 1.2)
+		canvas.draw_line(Vector2(939.0, 246.0), Vector2(948.0, 233.0), Color("#3c4d57"), 1.1)
+		canvas.draw_rect(frame_m, INK, false, 1.1)
 
 		# 梳妆台镜面碎片（未取走时闪着清亮银白斜光）
 		if not shed_mirrors_taken:
@@ -1682,22 +1719,38 @@ static func _draw_streetlamps_structure_and_cones(
 				canvas.draw_colored_polygon(inner_cone, Color(1.0, 0.90, 0.60, (0.07 if is_night else 0.04) * cascade_i))
 				_draw_soft_radial_glow(canvas, bulb + Vector2(0.0, 4.0), 34.0 * (0.75 + 0.25 * cascade_i), warm_glow, (0.42 if is_night else 0.28) * cascade_i, 8)
 				canvas.draw_circle(bulb + Vector2(0.0, 4.0), 5.0, Color(1.0, 0.96, 0.85, clampf(cascade_i * 1.15, 0.0, 1.0)))
-				# 荧光灯初次启辉双闪瞬间的清亮星芒
-				if is_night and lamp_cascade_t < 2.5:
+				# 荧光灯初次启辉多米诺闪亮：暖金星芒 + 爆发火花粒子 + 瞬时脉冲环
+				if is_night and lamp_cascade_t < 2.4:
 					var lt: float = lamp_cascade_t - float(li) * 0.16
-					if lt >= 0.0 and lt < 0.22 and cascade_i > 0.65:
-						var star_r: float = 13.0 * cascade_i
-						canvas.draw_line(bulb + Vector2(-star_r, 4.0), bulb + Vector2(star_r, 4.0), Color("#fff7de", 0.72), 1.4, true)
-						canvas.draw_line(bulb + Vector2(0.0, 4.0 - star_r * 0.7), bulb + Vector2(0.0, 4.0 + star_r * 0.7), Color("#fff7de", 0.72), 1.4, true)
-				# 夜晚灯光周围轻轻盘旋的细小飞蛾
-				if is_night and cascade_i > 0.65:
-					for mi in 4:
-						var ang: float = elapsed * (2.6 + float(mi) * 0.55) + float(li) * 1.7 + float(mi) * 1.57
-						var mr_x: float = 12.0 + float(mi % 2) * 10.0
-						var mr_y: float = 7.0 + float(mi) * 3.5
-						var mp := bulb + Vector2(cos(ang) * mr_x, 8.0 + sin(ang * 1.3) * mr_y)
-						var flap: float = sin(elapsed * 26.0 + float(mi) * 2.0) * 1.6
-						canvas.draw_line(mp + Vector2(-2.2, flap), mp + Vector2(2.2, -flap), Color(1.0, 0.95, 0.80, 0.72 * cascade_i), 1.3)
+					var bulb_c: Vector2 = bulb + Vector2(0.0, 4.0)
+					if lt >= 0.0 and lt < 0.32 and cascade_i > 0.45:
+						var star_r: float = (14.0 + (1.0 - lt / 0.32) * 8.0) * cascade_i
+						canvas.draw_line(bulb_c + Vector2(-star_r, 0.0), bulb_c + Vector2(star_r, 0.0), Color("#fff7de", 0.84), 1.6, true)
+						canvas.draw_line(bulb_c + Vector2(0.0, -star_r * 0.72), bulb_c + Vector2(0.0, star_r * 0.72), Color("#fff7de", 0.84), 1.6, true)
+					if lt >= 0.0 and lt < 0.78:
+						var bt: float = clampf(lt / 0.78, 0.0, 1.0)
+						var fade_b: float = (1.0 - bt) * (1.0 - bt)
+						canvas.draw_arc(bulb_c, 8.0 + bt * 30.0, 0.0, TAU, 20, Color("#ffe38c", 0.56 * fade_b), 1.6, true)
+						for si in 8:
+							var s_ang: float = float(si) * (TAU / 8.0) + float(li) * 0.35
+							var s_speed: float = 20.0 + float((si * 7) % 13)
+							var s_dist: float = 4.0 + bt * s_speed
+							var sp_pos: Vector2 = bulb_c + Vector2(cos(s_ang) * s_dist, sin(s_ang) * s_dist * 0.78 + bt * bt * 12.0)
+							var sp_tail: Vector2 = sp_pos - Vector2(cos(s_ang), sin(s_ang) * 0.78) * (5.0 * (1.0 - bt * 0.6))
+							canvas.draw_line(sp_tail, sp_pos, Color(1.0, 0.88, 0.48, 0.90 * fade_b), 1.5, true)
+							canvas.draw_circle(sp_pos, 1.6, Color(1.0, 0.97, 0.84, fade_b))
+				# 夜晚灯光周围轻轻盘旋的暖色细小飞蛾
+				if is_night and cascade_i > 0.55:
+					for mi in 5:
+						var orbit_spd: float = (2.3 + float(mi) * 0.48) * (-1.0 if mi % 2 == 1 else 1.0)
+						var ang: float = elapsed * orbit_spd + float(li) * 1.7 + float(mi) * 1.26
+						var mr_x: float = 13.0 + float(mi % 3) * 8.0
+						var mr_y: float = 7.0 + float(mi) * 3.0
+						var mp: Vector2 = bulb + Vector2(cos(ang) * mr_x, 9.0 + sin(ang * 1.35) * mr_y)
+						var flap: float = sin(elapsed * 26.0 + float(mi) * 2.1) * 1.8
+						canvas.draw_circle(mp, 3.8, Color(1.0, 0.86, 0.50, 0.24 * cascade_i))
+						canvas.draw_line(mp + Vector2(-2.4, flap), mp + Vector2(2.4, -flap), Color(1.0, 0.95, 0.80, 0.82 * cascade_i), 1.35, true)
+						canvas.draw_circle(mp, 1.1, Color(0.95, 0.78, 0.46, 0.92 * cascade_i))
 
 
 # ------------------------------------------------------------------ 角色绘制：老周（支持全套 B01~B05 动作、白昼侧脸停手与手提暖灯）
@@ -1709,10 +1762,13 @@ static func draw_lao_zhou(canvas: CanvasItem, _font: Font, pos: Vector2, elapsed
 	var has_lantern: bool = bool(opts.get("has_lantern", false))
 	var route_b_hl: bool = bool(opts.get("route_b_highlight", false))
 	var route_b_focus: float = clampf(float(opts.get("route_b_focus", 0.0)), 0.0, 1.0)
+	var reveal_t: float = clampf(float(opts.get("reveal_t", 1.0)), 0.0, 1.0)
+	var mouth_flashlight: bool = bool(opts.get("mouth_flashlight", false))
 
 	var is_crouch: bool = (action == "crouch_parts") or (action == "turn_screw")
 	var is_sit: bool = action == "sit_corner"
 	var is_walk: bool = action == "walk"
+	var shoulder_slump: float = 3.2 if action == "look_up" else 0.0
 
 	var jacket: Color = Color("#5d6458") if not is_night else Color("#535a4f")
 	var jacket_shade: Color = jacket.darkened(0.20)
@@ -1746,7 +1802,7 @@ static func draw_lao_zhou(canvas: CanvasItem, _font: Font, pos: Vector2, elapsed
 		canvas.draw_circle(head_s + Vector2(3.2, 1.4), 1.1, INK)
 		return
 
-	var crouch_drop: float = 20.0 if is_crouch else 0.0
+	var crouch_drop: float = (lerpf(21.0, 9.0, reveal_t) if (action == "crouch_parts" and is_night) else 20.0) if is_crouch else 0.0
 	var lean_x: float = (5.0 - turn_away * 2.5) if is_crouch else (4.0 if action == "touch_swing" else 0.0)
 
 	# 双腿与布鞋
@@ -1756,8 +1812,8 @@ static func draw_lao_zhou(canvas: CanvasItem, _font: Font, pos: Vector2, elapsed
 	canvas.draw_rect(Rect2(pos.x - 9.5 + stride, pos.y - 4.5, 7.5, 4.5), Color("#1c2022"))
 	canvas.draw_rect(Rect2(pos.x + 2.0 - stride, pos.y - 4.5, 7.5, 4.5), Color("#1c2022"))
 
-	# 略微驼背的橄榄灰旧夹克躯干
-	var torso_top: float = pos.y - 56.0 + crouch_drop - bob
+	# 略微驼背的橄榄灰旧夹克躯干（抬头看灯时肩膀一点点塌下去）
+	var torso_top: float = pos.y - 56.0 + crouch_drop - bob + shoulder_slump
 	var torso_bot: float = pos.y - (14.0 if is_crouch else 21.0) - bob
 	var torso := PackedVector2Array([
 		Vector2(pos.x - 13.0 + lean_x, torso_top),
@@ -1787,6 +1843,16 @@ static func draw_lao_zhou(canvas: CanvasItem, _font: Font, pos: Vector2, elapsed
 	else:
 		canvas.draw_circle(head_c + Vector2(-3.0, eye_dy), 1.1, INK)
 		canvas.draw_circle(head_c + Vector2(3.4, eye_dy), 1.1, INK)
+	if mouth_flashlight and is_crouch:
+		# 嘴里咬着小手电筒向下打出窄光束，腾出双手干活
+		var fl_base: Vector2 = head_c + Vector2(3.5, 4.5)
+		canvas.draw_line(fl_base, fl_base + Vector2(7.0, 2.0), Color("#4c575e"), 3.2, true)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			fl_base + Vector2(7.0, 1.0),
+			fl_base + Vector2(7.0, 3.0),
+			fl_base + Vector2(34.0, 24.0),
+			fl_base + Vector2(18.0, 28.0),
+		]), Color(1.0, 0.90, 0.56, 0.24))
 
 	# 动作专属手臂、工具与稳定手部高光
 	var sh_l := Vector2(pos.x - 11.0 + lean_x, torso_top + 7.0)
@@ -2298,6 +2364,256 @@ static func draw_route_a_flashlight_pip(canvas: CanvasItem, font: Font, elapsed:
 			Color(GOLD, alpha)
 		)
 	canvas.draw_rect(card, Color(GOLD, 0.75 * alpha), false, 1.6)
+
+
+# ------------------------------------------------------------------ 第二幕三枚专属叙事画中画特写卡（右上角 328x152）
+static func draw_act2_pip(
+	canvas: CanvasItem,
+	font: Font,
+	mode: String,
+	open_t: float,
+	elapsed: float
+) -> void:
+	if mode.is_empty():
+		return
+	var caption: String = ""
+	var accent: Color = GOLD
+	match mode:
+		"bedroom_lantern":
+			caption = "窗外 · 雨夜铁栏后的提灯微光"
+			accent = Color("#e8b668")
+		"swing_chain":
+			caption = "秋千铁链 · 布满老茧的手"
+			accent = Color("#e09f56")
+		"zhou_log_pen":
+			caption = "蓝皮维修记录本 · 每日一行"
+			accent = Color("#7ab0d4")
+		_:
+			return
+
+	var open_norm: float = clampf(open_t * 4.5, 0.0, 1.0)
+	var k: float = UiChrome.ease_out_cubic(open_norm)
+	var alpha: float = clampf(0.25 + 0.75 * k, 0.0, 1.0)
+	var inner: Rect2 = UiChrome.draw_pip_frame(
+		canvas,
+		font,
+		Rect2(584.0, 60.0, 328.0, 152.0),
+		caption,
+		accent,
+		open_norm,
+		elapsed
+	)
+
+	match mode:
+		"bedroom_lantern":
+			_draw_pip_bedroom_lantern(canvas, inner, alpha, elapsed)
+		"swing_chain":
+			_draw_pip_swing_chain(canvas, inner, alpha, elapsed)
+		"zhou_log_pen":
+			_draw_pip_zhou_log_pen(canvas, font, inner, alpha, open_t, elapsed)
+
+
+static func _draw_pip_bedroom_lantern(
+	canvas: CanvasItem,
+	inner: Rect2,
+	alpha: float,
+	elapsed: float
+) -> void:
+	var x0: float = inner.position.x
+	var y0: float = inner.position.y
+	var w: float = inner.size.x
+	var h: float = inner.size.y
+
+	# 漆黑雨夜窗外天色与远端地面影
+	canvas.draw_rect(inner, Color(0.025, 0.038, 0.06, alpha))
+	canvas.draw_rect(Rect2(x0, y0 + 78.0, w, h - 78.0), Color(0.045, 0.065, 0.09, alpha))
+
+	# 远处暗影树冠与游乐场轮廓
+	canvas.draw_circle(Vector2(x0 + 54.0, y0 + 70.0), 22.0, Color(0.06, 0.09, 0.12, alpha))
+	canvas.draw_circle(Vector2(x0 + 96.0, y0 + 74.0), 18.0, Color(0.055, 0.08, 0.11, alpha))
+	canvas.draw_line(Vector2(x0 + 186.0, y0 + 48.0), Vector2(x0 + 244.0, y0 + 48.0), Color(0.11, 0.15, 0.20, alpha), 2.2)
+	canvas.draw_line(Vector2(x0 + 190.0, y0 + 48.0), Vector2(x0 + 182.0, y0 + 82.0), Color(0.10, 0.14, 0.19, alpha), 1.8)
+	canvas.draw_line(Vector2(x0 + 240.0, y0 + 48.0), Vector2(x0 + 248.0, y0 + 82.0), Color(0.10, 0.14, 0.19, alpha), 1.8)
+
+	# 铁栏深处摇曳的微弱琥珀提灯光（位于铁围栏后面）
+	var flicker: float = 0.76 + 0.14 * sin(elapsed * 7.6) + 0.10 * sin(elapsed * 13.7)
+	var lantern_c := Vector2(x0 + 216.0 + sin(elapsed * 1.1) * 2.8, y0 + 68.0 + cos(elapsed * 1.5) * 1.0)
+	_draw_soft_radial_glow(canvas, lantern_c, 28.0, Color("#f29d38"), 0.42 * flicker * alpha, 7)
+	canvas.draw_circle(lantern_c, 8.5, Color(1.0, 0.80, 0.40, 0.44 * flicker * alpha))
+	canvas.draw_circle(lantern_c, 3.0, Color(1.0, 0.93, 0.72, 0.90 * flicker * alpha))
+	canvas.draw_circle(lantern_c, 1.5, Color(1.0, 0.98, 0.88, alpha))
+
+	# 铁栏杆前景剪影（挡在微光之前）
+	canvas.draw_line(Vector2(x0 + 8.0, y0 + 74.0), Vector2(x0 + w - 8.0, y0 + 74.0), Color(0.14, 0.19, 0.25, alpha), 2.2)
+	canvas.draw_line(Vector2(x0 + 8.0, y0 + 98.0), Vector2(x0 + w - 8.0, y0 + 98.0), Color(0.14, 0.19, 0.25, alpha), 2.0)
+	for rx in range(int(x0 + 20.0), int(x0 + w - 10.0), 22):
+		canvas.draw_line(Vector2(float(rx), y0 + 62.0), Vector2(float(rx), y0 + 108.0), Color(0.12, 0.17, 0.22, alpha), 2.6)
+		canvas.draw_line(Vector2(float(rx) + 1.0, y0 + 62.0), Vector2(float(rx) + 1.0, y0 + 108.0), Color(0.32, 0.42, 0.52, 0.30 * alpha), 1.0)
+
+	# 窗玻璃冷斜反光与老木十字窗棂
+	canvas.draw_line(Vector2(x0 + 24.0, y0 + 16.0), Vector2(x0 + 74.0, y0 + 66.0), Color(0.68, 0.82, 0.94, 0.12 * alpha), 3.0, true)
+	canvas.draw_line(Vector2(x0 + 44.0, y0 + 14.0), Vector2(x0 + 82.0, y0 + 52.0), Color(0.68, 0.82, 0.94, 0.08 * alpha), 1.8, true)
+
+	# 沾满细碎雨滴与滑落水痕的玻璃表面
+	var drops: Array[Vector2] = [
+		Vector2(28.0, 22.0), Vector2(62.0, 38.0), Vector2(94.0, 18.0),
+		Vector2(124.0, 44.0), Vector2(40.0, 74.0), Vector2(88.0, 88.0),
+		Vector2(118.0, 72.0), Vector2(168.0, 24.0), Vector2(196.0, 40.0),
+		Vector2(236.0, 20.0), Vector2(276.0, 36.0), Vector2(292.0, 62.0),
+		Vector2(174.0, 84.0), Vector2(258.0, 86.0), Vector2(286.0, 96.0),
+		Vector2(138.0, 96.0), Vector2(54.0, 102.0), Vector2(210.0, 102.0),
+	]
+	for di in drops.size():
+		var dp: Vector2 = inner.position + drops[di]
+		var r_drop: float = 1.6 if di % 3 != 0 else 2.2
+		canvas.draw_circle(dp, r_drop, Color(0.58, 0.72, 0.86, 0.42 * alpha))
+		canvas.draw_circle(dp + Vector2(-0.5, -0.5), 0.7, Color(0.92, 0.96, 1.0, 0.70 * alpha))
+	for ti in 4:
+		var tx: float = x0 + 48.0 + float(ti) * 72.0
+		var ty_off: float = fposmod(elapsed * 8.0 + float(ti) * 19.0, 32.0)
+		var ty0: float = y0 + 16.0 + ty_off
+		canvas.draw_line(Vector2(tx, ty0), Vector2(tx, minf(y0 + h - 8.0, ty0 + 14.0)), Color(0.62, 0.78, 0.90, 0.30 * alpha), 1.1, true)
+
+	# 窗框与十字木棂
+	canvas.draw_rect(inner, Color(0.20, 0.15, 0.11, alpha), false, 4.0)
+	canvas.draw_line(Vector2(x0 + 150.0, y0), Vector2(x0 + 150.0, y0 + h), Color(0.22, 0.17, 0.13, alpha), 3.6)
+	canvas.draw_line(Vector2(x0, y0 + 56.0), Vector2(x0 + w, y0 + 56.0), Color(0.22, 0.17, 0.13, alpha), 3.2)
+
+
+static func _draw_pip_swing_chain(
+	canvas: CanvasItem,
+	inner: Rect2,
+	alpha: float,
+	elapsed: float
+) -> void:
+	var x0: float = inner.position.x
+	var y0: float = inner.position.y
+	var w: float = inner.size.x
+	var h: float = inner.size.y
+
+	# 暗夜背景与左侧提灯暖光侧照
+	canvas.draw_rect(inner, Color(0.045, 0.06, 0.085, alpha))
+	var glow_c := Vector2(x0 + 108.0, y0 + 58.0)
+	var pulse: float = 0.92 + 0.08 * sin(elapsed * 5.2)
+	_draw_soft_radial_glow(canvas, glow_c, 52.0, Color("#eb9d3d"), 0.34 * pulse * alpha, 8)
+
+	# 下方隐约可见的旧木秋千板边沿
+	canvas.draw_rect(Rect2(x0 + 78.0, y0 + 104.0, 108.0, 10.0), Color(0.24, 0.18, 0.13, alpha))
+	canvas.draw_line(Vector2(x0 + 78.0, y0 + 104.0), Vector2(x0 + 186.0, y0 + 104.0), Color(0.55, 0.43, 0.28, 0.55 * alpha), 1.2)
+
+	# 竖直悬挂的 5 节锈蚀粗铁链环
+	var sway: float = sin(elapsed * 1.55) * 1.2
+	var chain_x: float = x0 + 132.0
+	for li in 5:
+		var cy: float = y0 + 14.0 + float(li) * 21.0
+		var cx: float = chain_x + sway * (float(li) * 0.25)
+		var is_flat: bool = (li % 2 == 1)
+		var rx: float = 6.5 if is_flat else 9.0
+		var ry: float = 12.5
+		var link_r := Rect2(cx - rx, cy - ry, rx * 2.0, ry * 2.0)
+		canvas.draw_rect(link_r, Color(0.19, 0.22, 0.25, alpha), false, 3.6)
+		canvas.draw_line(Vector2(cx - rx + 1.0, cy - 6.0), Vector2(cx - rx + 1.0, cy + 6.0), Color(0.55, 0.29, 0.17, alpha), 2.4, true)
+		canvas.draw_line(Vector2(cx - rx, cy - 4.0), Vector2(cx - rx, cy + 4.0), Color(0.95, 0.78, 0.48, 0.52 * pulse * alpha), 1.1, true)
+
+	# 老周穿着旧夹克袖口伸出的粗粝手掌，拇指轻轻停在锈铁链环上
+	var sleeve := PackedVector2Array([
+		Vector2(x0 + 246.0, y0 + 36.0),
+		Vector2(x0 + w, y0 + 28.0),
+		Vector2(x0 + w, y0 + 96.0),
+		Vector2(x0 + 236.0, y0 + 88.0),
+	])
+	canvas.draw_colored_polygon(sleeve, Color(0.28, 0.31, 0.27, alpha))
+	canvas.draw_line(Vector2(x0 + 246.0, y0 + 36.0), Vector2(x0 + 236.0, y0 + 88.0), Color(0.14, 0.16, 0.14, alpha), 2.2, true)
+
+	var palm := PackedVector2Array([
+		Vector2(x0 + 168.0, y0 + 46.0),
+		Vector2(x0 + 244.0, y0 + 42.0),
+		Vector2(x0 + 238.0, y0 + 84.0),
+		Vector2(x0 + 176.0, y0 + 86.0),
+		Vector2(x0 + 150.0, y0 + 70.0),
+	])
+	canvas.draw_colored_polygon(palm, Color(0.73, 0.56, 0.43, alpha))
+	# 握在链环旁侧的其余四指轮廓
+	for fi in 3:
+		var fy: float = y0 + 66.0 + float(fi) * 7.5
+		canvas.draw_line(Vector2(x0 + 178.0, fy), Vector2(x0 + 144.0, fy + 1.5), Color(0.67, 0.50, 0.38, alpha), 5.8, true)
+		canvas.draw_line(Vector2(x0 + 178.0, fy), Vector2(x0 + 144.0, fy + 1.5), Color(0.36, 0.25, 0.18, 0.55 * alpha), 1.0, true)
+
+	# 轻搭在中间铁链节上的老周大拇指（指腹厚茧高光与关节纹路）
+	var thumb_base := Vector2(x0 + 186.0, y0 + 54.0)
+	var thumb_tip := Vector2(x0 + 135.0 + sway * 0.5, y0 + 57.0)
+	canvas.draw_line(thumb_base, thumb_tip, Color(0.79, 0.62, 0.48, alpha), 10.5, true)
+	canvas.draw_circle(thumb_tip, 5.2, Color(0.82, 0.65, 0.51, alpha))
+	# 指腹老茧与暖灯边缘高光
+	canvas.draw_circle(thumb_tip + Vector2(3.0, 2.2), 3.4, Color(0.90, 0.77, 0.63, 0.75 * alpha))
+	canvas.draw_line(thumb_base + Vector2(-22.0, -2.0), thumb_base + Vector2(-20.0, 3.0), Color(0.42, 0.30, 0.22, 0.70 * alpha), 1.2, true)
+	canvas.draw_line(thumb_base + Vector2(-8.0, -3.0), thumb_tip + Vector2(6.0, -4.0), Color(0.98, 0.84, 0.56, 0.55 * pulse * alpha), 1.3, true)
+
+
+static func _draw_pip_zhou_log_pen(
+	canvas: CanvasItem,
+	font: Font,
+	inner: Rect2,
+	alpha: float,
+	open_t: float,
+	elapsed: float
+) -> void:
+	var x0: float = inner.position.x
+	var y0: float = inner.position.y
+
+	# 深夜背景与落在记录本纸面上的提灯暖光圈
+	canvas.draw_rect(inner, Color(0.05, 0.07, 0.095, alpha))
+	_draw_soft_radial_glow(canvas, Vector2(x0 + 128.0, y0 + 60.0), 54.0, Color("#f2be66"), 0.28 * alpha, 8)
+
+	# 磨损蓝皮维修记录本（摊开两页）
+	var cover := Rect2(x0 + 18.0, y0 + 14.0, 214.0, 92.0)
+	canvas.draw_rect(Rect2(cover.position + Vector2(3.0, 4.0), cover.size), Color(0.02, 0.03, 0.04, 0.52 * alpha))
+	canvas.draw_rect(cover, Color(0.17, 0.30, 0.44, alpha))
+	canvas.draw_rect(cover, Color(0.32, 0.48, 0.64, 0.65 * alpha), false, 1.2)
+
+	var page_l := Rect2(cover.position.x + 5.0, cover.position.y + 5.0, 99.0, 82.0)
+	var page_r := Rect2(cover.position.x + 110.0, cover.position.y + 5.0, 99.0, 82.0)
+	canvas.draw_rect(page_l, Color(0.91, 0.87, 0.77, alpha))
+	canvas.draw_rect(page_r, Color(0.93, 0.89, 0.80, alpha))
+	canvas.draw_line(Vector2(cover.position.x + 107.0, cover.position.y + 4.0), Vector2(cover.position.x + 107.0, cover.end.y - 4.0), Color(0.26, 0.31, 0.36, alpha), 2.0)
+
+	# 页内横线格与前几行微淡历史记录墨迹
+	for li in 5:
+		var ly: float = page_r.position.y + 16.0 + float(li) * 14.0
+		canvas.draw_line(Vector2(page_l.position.x + 5.0, ly), Vector2(page_l.end.x - 5.0, ly), Color(0.56, 0.68, 0.78, 0.52 * alpha), 1.0)
+		canvas.draw_line(Vector2(page_r.position.x + 5.0, ly), Vector2(page_r.end.x - 5.0, ly), Color(0.56, 0.68, 0.78, 0.52 * alpha), 1.0)
+		if li < 3:
+			canvas.draw_line(Vector2(page_l.position.x + 9.0, ly - 5.0), Vector2(page_l.end.x - 14.0, ly - 5.0), Color(0.24, 0.28, 0.34, 0.58 * alpha), 1.2)
+		if li < 2:
+			canvas.draw_line(Vector2(page_r.position.x + 8.0, ly - 5.0), Vector2(page_r.end.x - 16.0, ly - 5.0), Color(0.24, 0.28, 0.34, 0.58 * alpha), 1.2)
+
+	# 正在落笔写下的当夜一行："灯全试过，无异常。"
+	var target_line: String = "灯全试过，无异常。"
+	var write_p: float = clampf(open_t / 0.72, 0.0, 1.0)
+	var chars_shown: int = clampi(int(round(write_p * float(target_line.length()))), 1, target_line.length())
+	var written: String = target_line.left(chars_shown)
+	var text_pos := Vector2(page_r.position.x + 5.0, page_r.position.y + 53.0)
+	if font != null:
+		canvas.draw_string(font, text_pos, written, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.13, 0.17, 0.24, alpha))
+
+	# 跟随落笔末尾位置的圆珠笔/钢笔与老周握笔的手指
+	var written_w: float = _measure_text(font, written, 9)
+	var nib_wobble: float = sin(elapsed * 14.0) * (1.2 if write_p < 0.98 else 0.25)
+	var nib_pt := Vector2(minf(page_r.end.x - 6.0, text_pos.x + written_w + 2.0 + nib_wobble), text_pos.y - 2.0)
+	var pen_top := nib_pt + Vector2(54.0, -44.0)
+	var pen_mid := nib_pt.lerp(pen_top, 0.24)
+
+	canvas.draw_line(nib_pt, pen_mid, Color(0.76, 0.78, 0.80, alpha), 2.2, true)
+	canvas.draw_line(pen_mid, pen_top, Color(0.16, 0.24, 0.34, alpha), 5.6, true)
+	canvas.draw_line(pen_mid, pen_mid + Vector2(6.0, -5.0), Color(0.84, 0.72, 0.44, alpha), 5.8, true)
+	canvas.draw_circle(nib_pt, 1.3, Color(0.14, 0.18, 0.28, alpha))
+
+	# 握笔的粗糙手指（食指、拇指从右侧稳稳夹住笔杆）
+	var grip_c := nib_pt.lerp(pen_top, 0.46)
+	canvas.draw_circle(grip_c + Vector2(22.0, 12.0), 13.0, Color(0.72, 0.55, 0.42, alpha))
+	canvas.draw_line(grip_c + Vector2(20.0, 2.0), grip_c + Vector2(-2.0, 3.0), Color(0.79, 0.62, 0.48, alpha), 6.2, true)
+	canvas.draw_line(grip_c + Vector2(22.0, 14.0), grip_c + Vector2(2.0, 9.0), Color(0.75, 0.58, 0.45, alpha), 6.8, true)
+	canvas.draw_line(grip_c + Vector2(20.0, 2.0), grip_c + Vector2(-2.0, 3.0), Color(0.42, 0.30, 0.22, 0.55 * alpha), 1.0, true)
 
 
 # ------------------------------------------------------------------ 全状态零重叠中文标签布局层
