@@ -1,7 +1,14 @@
 .godot/
-export_credentials.cfg
 build/
+scratch/
+export_credentials.cfg
+
+*.exe
+*.pck
+*.zip
 *.tmp
+
 tests/zz_*
 docs/*.docx
-turn-town-whitebox-github-upload/
+.DS_Store
+Thumbs.db
