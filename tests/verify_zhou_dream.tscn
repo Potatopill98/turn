@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/verify_zhou_dream.gd" id="1"]
+
+[node name="VerifyZhouDream" type="Node"]
+script = ExtResource("1")
+

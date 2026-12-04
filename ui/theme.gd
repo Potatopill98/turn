@@ -1,7 +1,7 @@
 extends RefCounted
 
-# v3 UI 统一视觉：暖纸、墨色、金色描边。
-# 没有 v3 新图时，全部 UI 用色块 + 现有字体搭出来，保证可玩。
+# v3 UI 统一视觉：暖纸、墨色、金色描边与悬停按压微动效。
+# 100% 程序化绘制与样式构建，零外部 PNG 依赖。
 
 const INK := Color("#202a30")
 const INK_SOFT := Color("#2b3438")
@@ -20,15 +20,12 @@ static var _hand: Font = null
 
 static func font() -> Font:
 	if _font == null:
-		# 导出后 .ttf 源文件不在 pck 里，只有导入后的 FontFile 资源；
-		# 因此走 ResourceLoader，而不是 load_dynamic_font(源路径)。
 		var packed: Resource = null
 		if ResourceLoader.exists(EMBEDDED_FONT):
 			packed = load(EMBEDDED_FONT)
 		if packed is FontFile:
 			_font = packed as FontFile
 		else:
-			# 干净机器上内嵌字体缺失时的降级回退链。
 			var sys: SystemFont = SystemFont.new()
 			sys.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "SimHei"])
 			_font = sys
@@ -36,7 +33,6 @@ static func font() -> Font:
 
 static func hand() -> Font:
 	if _hand == null:
-		# 手写体暂未内嵌可商用字体：回退系统楷体链，缺失时再落黑体。
 		var sys: SystemFont = SystemFont.new()
 		sys.font_names = PackedStringArray(["KaiTi", "STKaiti", "Microsoft YaHei", "Noto Sans CJK SC", "SimHei"])
 		_hand = sys
@@ -48,6 +44,9 @@ static func style(bg: Color, border: Color, border_width: int = 1, radius: int =
 	box.border_color = border
 	box.set_border_width_all(border_width)
 	box.set_corner_radius_all(radius)
+	box.shadow_color = Color(0.02, 0.03, 0.04, 0.24)
+	box.shadow_size = 2
+	box.shadow_offset = Vector2(0.0, 1.5)
 	box.content_margin_left = 8.0
 	box.content_margin_right = 8.0
 	box.content_margin_top = 4.0
@@ -67,6 +66,52 @@ static func make_label(text: String, size: int, color: Color, width: float = 0.0
 	label.horizontal_alignment = align
 	return label
 
+static func attach_button_motion(button: Button) -> void:
+	if button == null:
+		return
+	button.resized.connect(func() -> void:
+		if is_instance_valid(button):
+			button.pivot_offset = button.size * 0.5
+	)
+	button.mouse_entered.connect(func() -> void:
+		_tween_btn(button, Vector2(1.022, 1.022), Color(1.06, 1.05, 1.02, 1.0), 0.11)
+	)
+	button.mouse_exited.connect(func() -> void:
+		_tween_btn(button, Vector2.ONE, Color.WHITE, 0.13)
+	)
+	button.focus_entered.connect(func() -> void:
+		_tween_btn(button, Vector2(1.018, 1.018), Color(1.05, 1.04, 1.01, 1.0), 0.11)
+	)
+	button.focus_exited.connect(func() -> void:
+		_tween_btn(button, Vector2.ONE, Color.WHITE, 0.13)
+	)
+	button.button_down.connect(func() -> void:
+		_tween_btn(button, Vector2(0.972, 0.972), Color(0.96, 0.95, 0.92, 1.0), 0.06)
+	)
+	button.button_up.connect(func() -> void:
+		var hover_s := Vector2(1.018, 1.018) if button.is_hovered() else Vector2.ONE
+		_tween_btn(button, hover_s, Color.WHITE, 0.11)
+	)
+
+static func _tween_btn(button: Button, target_scale: Vector2, target_mod: Color, dur: float) -> void:
+	if button == null or not is_instance_valid(button) or not button.is_inside_tree():
+		return
+	if button.disabled:
+		button.scale = Vector2.ONE
+		button.modulate = Color.WHITE
+		return
+	button.pivot_offset = button.size * 0.5
+	if button.has_meta("_btn_tw"):
+		var prev_tw: Variant = button.get_meta("_btn_tw")
+		if prev_tw is Tween and is_instance_valid(prev_tw):
+			(prev_tw as Tween).kill()
+	var tw: Tween = button.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.tween_property(button, "scale", target_scale, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(button, "self_modulate", target_mod, dur)
+	button.set_meta("_btn_tw", tw)
+
 static func make_button(text: String, size: int = 16, width: float = 0.0, height: float = 38.0) -> Button:
 	var button := Button.new()
 	button.text = text
@@ -74,26 +119,22 @@ static func make_button(text: String, size: int = 16, width: float = 0.0, height
 	button.add_theme_font_size_override("font_size", size)
 	button.add_theme_color_override("font_color", PAPER)
 	button.add_theme_color_override("font_hover_color", GOLD)
+	button.add_theme_color_override("font_focus_color", GOLD)
 	button.add_theme_color_override("font_pressed_color", INK)
-	button.add_theme_stylebox_override("normal", style(INK_SOFT, GOLD_DIM, 1, 4))
-	button.add_theme_stylebox_override("hover", style(Color("#33403f"), GOLD, 1, 4))
-	button.add_theme_stylebox_override("pressed", style(GOLD, GOLD, 1, 4))
-	button.add_theme_stylebox_override("focus", style(Color("#33403f"), GOLD, 2, 4))
+	button.add_theme_color_override("font_disabled_color", Color(PAPER_DIM, 0.40))
+	button.add_theme_stylebox_override("normal", style(INK_SOFT, GOLD_DIM, 1, 5))
+	button.add_theme_stylebox_override("hover", style(Color("#344446"), GOLD, 1, 5))
+	button.add_theme_stylebox_override("pressed", style(GOLD, GOLD, 1, 5))
+	button.add_theme_stylebox_override("focus", style(Color("#344446"), GOLD, 2, 5))
+	var dis := style(Color(0.14, 0.17, 0.19, 0.72), Color(GOLD_DIM, 0.22), 1, 5)
+	dis.shadow_size = 0
+	button.add_theme_stylebox_override("disabled", dis)
 	if width > 0.0:
 		button.custom_minimum_size = Vector2(width, height)
 		button.size = Vector2(width, height)
+		button.pivot_offset = Vector2(width * 0.5, height * 0.5)
+	attach_button_motion(button)
 	return button
-
-static func make_texture(texture: Texture2D, rect: Rect2) -> TextureRect:
-	var view := TextureRect.new()
-	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	view.texture = texture
-	view.position = rect.position
-	view.size = rect.size
-	view.custom_minimum_size = Vector2.ZERO
-	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return view
 
 static func paper_board(parent: Node, rect: Rect2) -> ColorRect:
 	var board := ColorRect.new()
@@ -103,7 +144,7 @@ static func paper_board(parent: Node, rect: Rect2) -> ColorRect:
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(board)
 	var edge := ColorRect.new()
-	edge.color = Color(0.32, 0.24, 0.16, 0.24)
+	edge.color = Color(0.32, 0.24, 0.16, 0.26)
 	edge.position = rect.position + Vector2(6, 6)
 	edge.size = rect.size + Vector2(10, 10)
 	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
